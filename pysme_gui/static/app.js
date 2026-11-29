@@ -1984,7 +1984,7 @@ function versionRow(env, info, busy, run) {
   const tags = [];
   if (env.running) tags.push(h("span", { class: "tag on" }, "in use"));
   if (env.selected && !env.running) tags.push(h("span", { class: "tag" }, "after restart"));
-  if (env.pysme_version === info.recommended) tags.push(h("span", { class: "tag" }, "recommended"));
+  if (env.pysme_version === info.latest?.recommended) tags.push(h("span", { class: "tag" }, "recommended"));
   if (!env.supported) tags.push(h("span", { class: "tag warn" }, "not supported by this interface"));
   const actions = h("span", { class: "actions" });
   if (!env.selected && env.supported) actions.append(h("button", { disabled: busy, onclick: () => run("pysme/use", { id: env.id }) }, "Use"));
@@ -2026,11 +2026,13 @@ function installRow(info, busy, run) {
     return h("p", { class: "hint" }, "Press “Check for updates” to list the versions you can install.");
   }
   const installed = new Set(info.environments.map((e) => e.pysme_version));
-  /* The recommended one is always offered, also while it is a pre-release. */
+  /* While this computer has no final release at all, hiding the pre-releases
+     would leave nothing to choose. */
+  const onlyEarly = releases.every((r) => r.prerelease);
   const choices = releases.filter((r) => !installed.has(r.version) &&
-    (ui.prereleases || !r.prerelease || r.version === info.recommended));
+    (ui.prereleases || onlyEarly || !r.prerelease));
   const select = h("select", { "aria-label": "Version to install", disabled: busy || !choices.length, onchange: () => { ui.installChoice = select.value; } },
-    choices.map((r) => h("option", { value: r.version }, `${r.version}  (${r.date})${r.version === info.recommended ? " — recommended" : ""}${r.prerelease ? " — pre-release" : ""}`)));
+    choices.map((r) => h("option", { value: r.version }, `${r.version}  (${r.date})${r.version === info.latest.recommended ? " — recommended" : ""}${r.prerelease ? " — pre-release" : ""}`)));
   if (choices.some((r) => r.version === ui.installChoice)) select.value = ui.installChoice;
   const early = h("input", { type: "checkbox", onchange: () => { ui.prereleases = early.checked; showSettings(info); } });
   early.checked = Boolean(ui.prereleases);
@@ -2039,7 +2041,7 @@ function installRow(info, busy, run) {
     h("div", { class: "row" },
       choices.length ? select : h("span", { class: "hint" }, "No other version to install."),
       h("button", { disabled: busy || !choices.length, onclick: () => run("pysme/install", { version: select.value }) }, "Install"),
-      h("label", { class: "check" }, early, " pre-releases")),
+      onlyEarly ? "" : h("label", { class: "check" }, early, " pre-releases")),
     newer ? h("p", {}, h("b", {}, `PySME ${newer} is new.`), " Installing it keeps the versions you have.") : "",
     h("p", { class: "hint" }, `This interface works with PySME ${info.minimum} or newer. Installing does not switch to the new version.`));
 }

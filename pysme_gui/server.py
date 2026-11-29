@@ -160,8 +160,8 @@ class Updater:
         # that staying on an older version on purpose is not nagged about.
         have = [i["pysme_version"] for i in envmanager.installed_envs()] if is_managed() else []
         have.append(pysme_version())
-        stable = [r["version"] for r in result["releases"] or [] if not r["prerelease"]]
-        newest = stable[0] if stable else None
+        newest = envmanager.recommended_pysme(constants, result["releases"])
+        result["recommended"] = newest
         result["pysme_new"] = (
             newest if newest and newer(newest) > max(map(newer, have)) else None
         )
@@ -246,7 +246,6 @@ class Updater:
             # The newer release the user has gone back from.
             "left_gui": max(left, key=envmanager.version_key) if left else None,
             "environments": environments,
-            "recommended": constants["recommended"],
             "supported": envmanager.supported_text(constants),
             "minimum": constants["minimum"],
             "restart": self.restart_needed(),

@@ -14,7 +14,7 @@ import urllib.error
 
 import pytest
 
-from pysme_gui import PYSME_RECOMMENDED, envmanager, jobs, server
+from pysme_gui import envmanager, jobs, server
 from pysme_gui.session import UserError
 
 from test_server_and_env import request
@@ -35,11 +35,6 @@ def windows(monkeypatch):
 
 
 # ------------------------------------------------------------- where PySME is
-
-
-def test_the_recommended_pysme_exists_for_windows():
-    assert (envmanager.version_key(PYSME_RECOMMENDED)
-            >= envmanager.version_key(envmanager.FIRST_WINDOWS_PYSME))
 
 
 def test_windows_gets_pysme_from_its_github_release(windows):

@@ -17,12 +17,22 @@ After a release, fixes become `0.3.1`; new features start again at `0.4.0a1`.
 "Alpha is internal" means it is not announced and promises nothing. The
 repository is public, so anyone can still see the tags and the code.
 
-The interface and PySME are versioned separately. Each interface release names
-the PySME that new users get (`PYSME_RECOMMENDED`). A final interface release
-recommends a **final** PySME release; an alpha or beta may recommend a release
-candidate. 0.3.0 begins with `1.3.0rc2`, the first PySME with a package for
-Windows. From 0.3.0a3 it recommends
-`1.3.0rc3`, which no longer runs code named in a `.sme` file.
+The interface and PySME are versioned separately. An interface release names no
+PySME version, only the range it works with (`PYSME_MINIMUM`, `PYSME_BELOW`).
+What users are told and given follows from what can be installed on their
+computer at that moment:
+
+- **Recommended** is the newest **final** release in the range. While there is
+  none, nothing is marked as recommended.
+- **A new installation** gets the recommended release or, while there is none,
+  the newest pre-release. This is the case on Windows until PySME 1.3.0 is out:
+  its first package for Windows is `1.3.0rc2`.
+
+So a new final PySME reaches new users at once, without a new interface release
+and before anyone has tried the two together. After each PySME release, run
+*Tests and packages* by hand (*Run workflow*): its installations get what new
+users get. If a PySME release must not be given out, withdraw it (*yank* on PyPI;
+for Windows remove the package from the GitHub release).
 
 ## Platforms
 
@@ -57,7 +67,8 @@ place is added). The Windows version has so far run only on GitHub's machines.
 
 ## From beta to release
 
-- `PYSME_RECOMMENDED` is a final PySME release.
+- Every supported system has a recommended PySME, so a final PySME release with
+  a package for it. For Windows this needs PySME 1.3.0.
 - On **each** of macOS, Linux and Windows, an outside tester installs from
   scratch, synthesizes and fits. At least one tester is a student who does not
   develop software.
@@ -88,8 +99,9 @@ A **tag** is the release. The app installs tags only; pushing a branch releases
 nothing. Tags older than `v0.3.0a1` belong to the earlier Electron program and
 are ignored.
 
-1. Set `__version__` in `pysme_gui/__init__.py`. Test the interface with
-   `PYSME_RECOMMENDED`, and with any other PySME version you want to promise.
+1. Set `__version__` in `pysme_gui/__init__.py`. Test the interface with the
+   PySME that new users get on each system, and with any other PySME version you
+   want to promise.
 2. Run `python -m pytest tests`, and commit.
 3. Push the commit and wait until *Tests and packages* has passed on it: the
    full tests on Linux, Windows and a Mac, and the three downloads, each made and

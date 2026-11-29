@@ -161,9 +161,12 @@ interface used before is an older one.
 **PySME.** Several versions can be installed side by side. *Install* adds one
 from PyPI (on Windows, from PySME's releases on GitHub) without switching to it; *Use* switches (after a restart); *Remove*
 deletes one that is not in use. Only releases with a ready-made package for your
-computer are listed, pre-releases only on request. This interface supports the
-range given by `PYSME_MINIMUM` and `PYSME_BELOW`, and new users get
-`PYSME_RECOMMENDED`.
+computer are listed, pre-releases only on request (or all of them while there is
+no final release for your computer). This interface supports the range given by
+`PYSME_MINIMUM` and `PYSME_BELOW`. The newest final release in it is marked
+*recommended*, and a new installation gets it. While there is none for your
+system (Windows, until PySME 1.3.0), a new installation gets the newest
+pre-release, and nothing is marked.
 
 **Reproducing a setup.** Each installation records the exact version of every
 package. *Help → Reinstall PySME…* rebuilds the one in use from that list.
@@ -172,7 +175,7 @@ get the same installation as the app), or save the *Package list…* and install
 elsewhere with Python 3.12:
 
 ```bash
-pip install --only-binary pysme-astro -r pysme-1.3.0rc3-packages.txt
+pip install --only-binary pysme-astro -r pysme-1.2.1-packages.txt
 ```
 
 Builds differ between systems, so results need not agree bit for bit. Model

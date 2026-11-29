@@ -231,7 +231,6 @@ def read_constants(init_text):
         name: _constant(init_text, key)
         for name, key in (
             ("version", "__version__"),
-            ("recommended", "PYSME_RECOMMENDED"),
             ("minimum", "PYSME_MINIMUM"),
             ("below", "PYSME_BELOW"),
             ("repo", "UPDATE_REPO"),
@@ -259,6 +258,30 @@ def supports(constants, pysme_version):
 
 def supported_text(constants):
     return f"{constants.get('minimum')} or newer, below {constants.get('below')}"
+
+
+def _newest(releases):
+    return max((r["version"] for r in releases), key=version_key, default=None)
+
+
+def recommended_pysme(constants, releases):
+    """The newest final release that the interface supports, of ``releases``
+    (those that can be installed on this computer). None while there is none:
+    a pre-release is never recommended."""
+    return _newest(r for r in releases or []
+                   if not r["prerelease"] and supports(constants, r["version"]))
+
+
+def new_install_pysme(constants, releases):
+    """What a new installation gets: the recommended release or, while this
+    system has no final one, the newest pre-release."""
+    wanted = recommended_pysme(constants, releases) or _newest(
+        r for r in releases if supports(constants, r["version"]))
+    if not wanted:
+        raise RuntimeError(
+            f"No PySME {supported_text(constants)} has a package for this computer."
+        )
+    return wanted
 
 
 # --------------------------------------------------- what is installed and used
@@ -631,9 +654,9 @@ def setup(source, bundle_id=None, repair=False, log=print):
     """First launch, a newer disk image, or a repair.
 
     The interface comes from ``source``. The PySME the user chose is kept when
-    that interface supports it; otherwise, and on the first launch, the
-    recommended version is used. A repair rebuilds the chosen environment from
-    its package list.
+    that interface supports it; otherwise, and on the first launch, the version
+    that ``new_install_pysme`` picks is used. A repair rebuilds the chosen
+    environment from its package list.
     """
     keep_private()
     gui_id = add_gui(source)
@@ -652,7 +675,14 @@ def setup(source, bundle_id=None, repair=False, log=print):
                 log("STEP 3/3 Checking that PySME runs")
                 smoke_test(gui_id, chosen["python"], log)
         else:
-            wanted = constants["recommended"]
+            log("Looking up the PySME versions for this computer")
+            try:
+                releases = available_pysme()
+            except Exception as exc:
+                raise RuntimeError(f"Could not get the list of PySME versions: {exc}") from exc
+            wanted = new_install_pysme(constants, releases)
+            if not recommended_pysme(constants, releases):
+                log(f"No final PySME release for this computer yet: taking {wanted}")
             same = [i for i in installed_envs()
                     if version_key(i["pysme_version"]) == version_key(wanted)]
             if same and not repair:

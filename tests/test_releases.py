@@ -111,13 +111,14 @@ def test_releases_only_until_another_channel_is_chosen_which_then_stays(tmp_path
         return env_id
 
     monkeypatch.setattr(envmanager, "create_env", create_env)
+    monkeypatch.setattr(envmanager, "available_pysme",
+                        lambda: [{"version": "1.2.0", "prerelease": False, "date": ""}])
 
     def source(version):
         package = tmp_path / version / "pysme_gui"
         package.mkdir(parents=True)
         (package / "__init__.py").write_text(
-            f'__version__ = "{version}"\nPYSME_RECOMMENDED = "1.2.0"\n'
-            'PYSME_MINIMUM = "1.2.0"\nPYSME_BELOW = "2.0"\n')
+            f'__version__ = "{version}"\nPYSME_MINIMUM = "1.2.0"\nPYSME_BELOW = "2.0"\n')
         return str(package.parent)
 
     envmanager.setup(source("0.3.0b1"), log=lambda t: None)
