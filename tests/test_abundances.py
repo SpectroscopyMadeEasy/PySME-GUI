@@ -36,6 +36,96 @@ def test_a_new_star_is_solar_in_proportion():
     assert element(session, "Tc")["solar"] is None and element(session, "Tc")["ratio"] is None
 
 
+def test_the_pattern_in_use_is_named_only_when_the_numbers_are_that_pattern(tmp_path):
+    session = Session()
+    session.load_example()
+    assert session.state()["abund_in_use"] == {"pattern": "grevesse2007", "changed": []}
+    session.set_params({"monh": -0.5})          # [M/H] comes on top of the pattern
+    assert session.abundances_in_use() == {"pattern": "grevesse2007", "changed": []}
+
+    # The reference only says how [X/Fe] is written.
+    session.set_solar_reference("asplund2021")
+    assert session.abundances_in_use()["pattern"] == "grevesse2007"
+    session.apply_abund_pattern("asplund2021")
+    session.set_solar_reference("grevesse2007")
+    assert session.abundances_in_use() == {"pattern": "asplund2021", "changed": []}
+    unedited = session.save(str(tmp_path / "unedited"))
+
+    session.set_abundance("Ca", element(session, "Ca")["A"] + 0.001)
+    assert session.abundances_in_use() == {"pattern": "asplund2021", "changed": ["Ca"]}
+    edited = session.save(str(tmp_path / "edited"))
+    session.set_abundance("Ca", None)
+    assert session.abundances_in_use() == {"pattern": "asplund2021", "changed": []}
+
+    other = Session()
+    other.open_path(unedited)
+    assert other.abundances_in_use() == {"pattern": "asplund2021", "changed": []}
+    # Saved with an edit, the file says which pattern it started from, and
+    # keeps saying it when saved again.
+    other.open_path(edited)
+    assert other.abundances_in_use() == {"pattern": "asplund2021", "changed": ["Ca"]}
+    other.set_abundance("Mg", 7.0)
+    assert other.abundances_in_use() == {"pattern": "asplund2021", "changed": ["Mg", "Ca"]}
+    again = Session()
+    again.open_path(other.save(str(tmp_path / "again")))
+    assert again.abundances_in_use() == {"pattern": "asplund2021", "changed": ["Mg", "Ca"]}
+    again.load_example()                        # nothing of the note stays behind
+    assert again.abundances_in_use() == {"pattern": "grevesse2007", "changed": []}
+
+
+def test_a_file_without_the_note_gets_no_pattern_guessed(tmp_path):
+    """As a script, or an earlier version of the interface, saves it."""
+    from pysme.sme import SME_Structure
+
+    session = Session()
+    session.load_example()
+    session.set_abundance("Ca", element(session, "Ca")["A"] + 0.1)
+    path = session.save(str(tmp_path / "edited"))
+    sme = SME_Structure.load(path)
+    assert sme.meta["gui_abund_origin"] == "grevesse2007"
+    del sme.meta["gui_abund_origin"]
+    sme.save(path)
+
+    other = Session()
+    other.open_path(path)
+    assert other.abundances_in_use() == {"pattern": None, "changed": []}
+    other.set_abundance("Mg", 7.0)
+    assert other.abundances_in_use() == {"pattern": None, "changed": ["Mg"]}
+    # Saving it does not make a pattern up.
+    third = Session()
+    third.open_path(other.save(str(tmp_path / "saved-again")))
+    assert third.abundances_in_use() == {"pattern": None, "changed": []}
+
+
+def test_against_the_sun_without_iron():
+    """[X/H] is A(X) minus the reference Sun's, and can be typed too."""
+    session = Session()
+    session.load_example()
+    session.set_params({"monh": -0.5})
+    rows = {r["el"]: r for r in session.abundance_table()["elements"]}
+    # A star that is the Sun scaled: every element sits at [M/H].
+    shifts = [r["xh"] for e, r in rows.items() if e not in ("H", "He") and r["xh"] is not None]
+    np.testing.assert_allclose(shifts, -0.5, atol=1e-9)
+    assert rows["H"]["xh"] is None and rows["He"]["xh"] is None and rows["Tc"]["xh"] is None
+
+    iron = element(session, "Fe")["A"]
+    session.set_abundance("Ca", -0.2, "xh")
+    assert element(session, "Ca")["xh"] == pytest.approx(-0.2)
+    assert element(session, "Ca")["A"] == pytest.approx(sun("Ca") - 0.2)
+    assert element(session, "Fe")["A"] == pytest.approx(iron)
+    # Fe does not enter: a new Fe leaves the others' [X/H] where it is.
+    session.set_abundance("Fe", -1.0, "xh")
+    assert element(session, "Fe")["A"] == pytest.approx(sun("Fe") - 1.0)
+    assert element(session, "Ca")["xh"] == pytest.approx(-0.2)
+    assert element(session, "Ca")["ratio"] == pytest.approx(0.8)
+    # Against another Sun the same abundances read differently.
+    session.set_solar_reference("asplund2021")
+    assert element(session, "Ca")["xh"] == pytest.approx(sun("Ca") - 0.2 - sun("Ca", "asplund2021"))
+    for name in ("H", "He", "Tc"):
+        with pytest.raises(UserError):
+            session.set_abundance(name, 0.0, "xh")
+
+
 def test_a_ratio_typed_changes_that_element_only():
     session = Session()
     session.set_params({"monh": -0.5})

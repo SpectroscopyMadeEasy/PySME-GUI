@@ -647,6 +647,8 @@ class App:
                 session.reset_lines(body.get("id"))
             elif route == "example":
                 session.load_example()
+            elif route == "example/fit":
+                session.load_fit_example()
             elif route == "save":
                 extra["saved"] = session.save(body.get("path"))
             elif route == "export/csv":

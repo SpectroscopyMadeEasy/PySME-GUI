@@ -23,6 +23,8 @@ from .spectrum_io import read_text_spectrum
 SME_EXTENSIONS = {".sme", ".inp", ".sav", ".out"}
 LINELIST_EXTENSIONS = {".lin"}
 EXAMPLE_LINELIST = os.path.join(os.path.dirname(__file__), "examples", "sun.lin")
+# A simulated observation of the solar example: tools/make_fit_example.py.
+EXAMPLE_SPECTRUM = os.path.join(os.path.dirname(__file__), "examples", "sun_mock.txt")
 
 ABUND_PATTERNS = [
     "asplund2021", "asplund2009", "grevesse2007", "asplund2005", "grevesse1998",
@@ -145,6 +147,25 @@ def solar_abundances(name):
     return values
 
 
+def same_abundances(first, second):
+    """Element by element. The tables are given to 0.01 or 0.001 dex, so 1e-4
+    allows for the rounding of a saved file and still sees any edit."""
+    return np.isclose(first, second, rtol=0, atol=1e-4, equal_nan=True)
+
+
+def matching_pattern(values, preferred):
+    """The solar table that ``values`` (on the pattern scale) is, or None.
+    Every element must agree: nothing is guessed from a near match."""
+    for name in (preferred, *ABUND_PATTERNS):
+        try:
+            table = solar_abundances(name)
+        except ValueError:
+            continue
+        if same_abundances(values, table).all():
+            return name
+    return None
+
+
 def ratio_label(element):
     return "[Fe/H]" if element == "Fe" else f"[{element}/Fe]"
 
@@ -239,6 +260,7 @@ class Session:
         self.fit_info = None
         self.notes = []
         self.solar_reference = DEFAULT_SOLAR_REFERENCE
+        self.abund_origin = None    # the pattern an opened file says it started from
         self._remember_abund_baseline()
         self.dirty = False
         self.touch(dirty=False)
@@ -311,6 +333,8 @@ class Session:
         self.linelist_file = meta.get("gui_linelist_file")
         if meta.get("gui_solar_reference") in ABUND_PATTERNS:
             self.solar_reference = meta["gui_solar_reference"]
+        if meta.get("gui_abund_origin") in ABUND_PATTERNS:
+            self.abund_origin = meta["gui_abund_origin"]
         self._remember_abund_baseline()
 
         if sme.spec is not None and sme.wave is not None:
@@ -559,6 +583,19 @@ class Session:
         self.dirty = False   # nothing of the user's would be lost
         self.touch(dirty=False)
 
+    def load_fit_example(self):
+        """The solar example with a simulated observation, ready to be fitted."""
+        self.load_example()
+        self.import_spectrum(EXAMPLE_SPECTRUM)
+        self.sme.fitparameters = ["monh", "vsini"]
+        self.notes = [
+            "Fit example: a simulated spectrum made with [M/H] = -0.15 and "
+            "v sin i = 4.0 km/s, plus noise (S/N 150). Both are selected on the "
+            "Fit tab and start from 0 and 1.6 km/s. Press Fit."
+        ]
+        self.dirty = False
+        self.touch(dirty=False)
+
     # ----------------------------------------------------------------- editing
 
     def set_params(self, updates):
@@ -775,7 +812,7 @@ class Session:
 
     def abundance_table(self):
         """Every element: A(X) as used in the synthesis, and the same relative
-        to the solar reference, [X/Fe] (for Fe itself [Fe/H])."""
+        to the solar reference: [X/H], and [X/Fe] (for Fe itself [Fe/H])."""
         from pysme.abund import elements
 
         pattern = np.array(self.sme.abund._pattern, dtype=float)
@@ -787,13 +824,14 @@ class Session:
         rows = []
         for z, element in enumerate(elements, start=1):
             i = z - 1
-            ratio = math.nan
+            xh = ratio = math.nan
             if element not in NO_RATIO:
-                ratio = values[i] - solar[i] - (0.0 if element == "Fe" else feh)
+                xh = values[i] - solar[i]
+                ratio = xh - (0.0 if element == "Fe" else feh)
             rows.append({
                 "z": z, "el": element, "A": values[i],
                 "delta": pattern[i] - self.abund_baseline[i],
-                "solar": solar[i], "ratio": ratio,
+                "solar": solar[i], "xh": xh, "ratio": ratio,
             })
         return clean({
             "elements": rows, "baseline": self.abund_baseline_name, "monh": monh,
@@ -801,14 +839,15 @@ class Session:
         })
 
     def set_abundance(self, element, value, scale="A"):
-        """Change one element. ``value`` is A(X), or with ``scale="ratio"``
-        [X/Fe] ([Fe/H] for Fe). Only that element's A changes: the others keep
-        theirs, so a new Fe moves their [X/Fe]. None restores the baseline."""
+        """Change one element. ``value`` is A(X), or with ``scale="xh"`` [X/H],
+        or with ``scale="ratio"`` [X/Fe] ([Fe/H] for Fe). Only that element's A
+        changes: the others keep theirs, so a new Fe moves their [X/Fe]. None
+        restores the baseline."""
         from pysme.abund import elements
 
         if element not in elements or element == "H":
             raise UserError(f"Cannot change the abundance of '{element}'.")
-        if scale not in ("A", "ratio"):
+        if scale not in ("A", "xh", "ratio"):
             raise UserError(f"Unknown abundance scale: {scale}")
         index = list(elements).index(element)
         if value is None or value == "":
@@ -816,21 +855,21 @@ class Session:
             target = self.abund_baseline[index] + monh
             if not math.isfinite(target):
                 raise UserError(f"{element} has no baseline value.")
-        elif scale == "ratio":
-            target = self._from_ratio(element, value)
+        elif scale != "A":
+            target = self._from_solar(element, value, scale)
         else:
             target = parse_float(value, f"A({element})")
         self.sme.abund.A[element] = target
         self.touch(stale=True)
 
-    def _from_ratio(self, element, value):
-        """A(X) for a given [X/Fe], or [Fe/H] for Fe."""
+    def _from_solar(self, element, value, scale):
+        """A(X) for a given [X/H] or [X/Fe] ([Fe/H] for Fe in either)."""
         from pysme.abund import elements
 
         if element in NO_RATIO:
             raise UserError(f"{element} is given as A({element}) only.")
         names = list(elements)
-        label = ratio_label(element)
+        label = f"[{element}/H]" if scale == "xh" else ratio_label(element)
         number = parse_float(value, label)
         solar = solar_abundances(self.solar_reference)
         sun = solar[names.index(element)]
@@ -839,12 +878,35 @@ class Session:
                 f"{self.solar_reference} has no solar value for {element}. "
                 f"Enter A({element}) instead."
             )
-        if element == "Fe":
+        if scale == "xh" or element == "Fe":
             return sun + number
         feh = float(self.sme.abund.A["Fe"]) - solar[names.index("Fe")]
         if not math.isfinite(feh):
             raise UserError(f"There is no Fe abundance to give {label} against.")
         return sun + number + feh
+
+    def abundances_in_use(self):
+        """Where the star's abundances come from: ``pattern`` names a solar
+        table, or is None if that is not known (values from a file that are no
+        table's, with no note of one); ``changed`` lists the elements that
+        differ from it, or if it is None, those changed since the file was
+        opened. This is not the solar reference, which only says how [X/Fe] is
+        written."""
+        from pysme.abund import elements
+
+        current = np.array(self.sme.abund._pattern, dtype=float)
+        name = matching_pattern(current, self.solar_reference)
+        if name is not None:
+            return {"pattern": name, "changed": []}
+        # Not a table as it is. It started from the one it was before the changes
+        # made here or, for a file saved with changes, the one the file names.
+        origin = matching_pattern(self.abund_baseline, self.solar_reference) or self.abund_origin
+        since = self.abund_baseline if origin is None else solar_abundances(origin)
+        same = same_abundances(current, since)
+        return {
+            "pattern": origin,
+            "changed": [element for element, kept in zip(elements, same) if not kept],
+        }
 
     def set_solar_reference(self, name):
         """The solar table [X/Fe] is written against. No abundance changes."""
@@ -1006,6 +1068,7 @@ class Session:
             "synth_stale": self.synth_stale,
             "fit": self._fit_shown(),
             "solar_reference": self.solar_reference,
+            "abund_in_use": self.abundances_in_use(),
             "ready": self.readiness(),
             "runs": [{k: r[k] for k in ("id", "label", "kind", "time")} for r in self.runs],
             "notes": self.notes,
@@ -1209,6 +1272,12 @@ class Session:
         meta = dict(sme.meta or {})
         meta["gui_linelist_file"] = self.linelist_file
         meta["gui_solar_reference"] = self.solar_reference
+        # Once abundances are changed the numbers no longer say what they started from.
+        origin = self.abundances_in_use()["pattern"]
+        if origin is None:
+            meta.pop("gui_abund_origin", None)
+        else:
+            meta["gui_abund_origin"] = origin
         meta["gui_fit_info"] = self.fit_info
         meta["gui_synth_stale"] = self.synth_stale
         meta["gui_synth_continuum"] = self.synth_correction

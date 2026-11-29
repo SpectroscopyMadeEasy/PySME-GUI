@@ -100,7 +100,7 @@ let seenRevision = -1;
 let logSeq = 0;
 let pollTimer = null;
 let lastJobKey = "";
-const ui = { prereleases: false, installChoice: null, ownDraft: null, advancedOpen: null, tool: "zoom", drawer: "results", linePage: 0, lineQuery: "", element: "Fe", compare: null, flux: false, line: null, hiddenCurves: new Set(), removeWhat: 0, velocityMode: "whole", view: "spectrum", abundScale: "A", gridChoice: {} };
+const ui = { prereleases: false, installChoice: null, ownDraft: null, advancedOpen: null, tool: "zoom", drawer: "results", linePage: 0, lineQuery: "", element: "Fe", compare: null, flux: false, line: null, hiddenCurves: new Set(), removeWhat: 0, velocityMode: "whole", view: "spectrum", abundScale: "A", showSun: false, gridChoice: {} };
 
 /* All changes are sent one after another, so that "type a value, then press
    Synthesize" always reaches PySME in that order. */
@@ -158,9 +158,33 @@ async function apply(state) {
     renderDrawer();
   }
   $("#solar-reference").value = S.solar_reference;
+  renderAbundSource();
   renderLineEditor();
   if (S.log_seq > logSeq) await pullLog();
   schedulePoll();
+}
+
+/* What the star's abundances are, beside the box that replaces them; and, by the
+   reference Sun, a word when it is another table than that. */
+function renderAbundSource() {
+  const { pattern, changed } = S.abund_in_use;
+  const edits = !changed.length ? ""
+    : `, changed: ${changed.length > 6 ? `${changed.length} elements` : changed.join(", ")}`;
+  $("#abund-in-use").replaceChildren("In use: ", h("b", {}, pattern || "values from the file"), edits);
+
+  // The box shows what is in use. It is set only when that changes, so that a
+  // pattern picked but not yet applied stays picked.
+  const select = $("#abund-pattern");
+  if (select.options.length && select.dataset.inUse !== (pattern || "")) {
+    select.dataset.inUse = pattern || "";
+    select.value = pattern || "";
+  }
+  $("#btn-apply-pattern").disabled = !select.value;
+
+  const note = $("#reference-note");
+  note.hidden = !pattern || pattern === S.solar_reference;
+  note.textContent = note.hidden ? ""
+    : `The star's abundances are from ${pattern}: against this Sun, unchanged elements do not have [X/Fe] = 0.`;
 }
 
 function schedulePoll() {
@@ -1222,7 +1246,11 @@ function nlteControls(element) {
 
 const ratioName = (element) => (element === "Fe" ? "[Fe/H]" : `[${element}/Fe]`);
 /* H and He stay A(X) in either scale: [M/H] does not apply to them. */
-const asRatio = (element) => ui.abundScale === "ratio" && element !== "H" && element !== "He";
+/* Whether an element is written against the Sun in the chosen scale, [X/H] or
+   [X/Fe]; H and He stay A(X). Then its value in a row of the table, and its name. */
+const againstSun = (element) => ui.abundScale !== "A" && element !== "H" && element !== "He";
+const sunValue = (row) => (ui.abundScale === "xh" ? row.xh : row.ratio);
+const sunName = (element) => (ui.abundScale === "xh" ? `[${element}/H]` : ratioName(element));
 
 /* With its sign, and no "-0.00". */
 function signed(value, digits) {
@@ -1237,10 +1265,13 @@ function renderScaleButtons() {
     button.classList.toggle("active", on);
     button.setAttribute("aria-pressed", String(on));
   }
+  // Only A(X) can do without the Sun: in the other two it is what is measured from.
+  $("#show-sun-wrap").hidden = !(ui.view === "pattern" && ui.abundScale === "A");
 }
 
+/* Choosing the chosen element again puts it down; ui.element is then null. */
 function chooseElement(element) {
-  ui.element = element;
+  ui.element = element === ui.element ? null : element;
   renderAbundances();
   renderPattern();
 }
@@ -1274,17 +1305,17 @@ function buildTable(table, elements) {
 
 function updateCell(cell, row, fitting) {
   const element = row.el;
-  const ratio = asRatio(element);
+  const relative = againstSun(element);
   const main = cell.querySelector(".el");
-  const value = ratio ? row.ratio : row.A;
+  const value = relative ? sunValue(row) : row.A;
   main.classList.toggle("changed", Math.abs(row.delta || 0) > 0.0005);
   main.classList.toggle("selected", element === ui.element);
   const symbol = main.querySelector("b");
-  // The Fe box holds another quantity in this scale, and says so.
-  symbol.textContent = ratio && element === "Fe" ? "Fe/H" : element;     // short, between the switches
+  // In [X/Fe] the Fe box holds another quantity, and says so.
+  symbol.textContent = ui.abundScale === "ratio" && element === "Fe" ? "Fe/H" : element;     // short, between the switches
   symbol.classList.toggle("long", symbol.textContent.length > 2);
-  const asA = ui.abundScale === "ratio" && !ratio;         // H, He: marked A, so one digit fewer
-  const text = value === null ? "–" : ratio ? signed(value, 2) : value.toFixed(asA ? 1 : 2);
+  const asA = ui.abundScale !== "A" && !relative;          // H, He: marked A, so one digit fewer
+  const text = value === null ? "–" : relative ? signed(value, 2) : value.toFixed(asA ? 1 : 2);
   main.querySelector("small").textContent = asA && value !== null ? `A ${text}` : text;
 
   const nlte = cell.querySelector(".el-nlte");
@@ -1328,20 +1359,19 @@ async function renderAbundances() {
   for (const row of data.elements) updateCell(table.querySelector(`.cell[data-el="${row.el}"]`), row, fitting);
   renderScaleButtons();
   renderNlteSummary();
-  const chosen = data.elements.find((e) => e.el === ui.element) || data.elements[25];
-  renderElementEditor(chosen, data, fitting);
+  renderElementEditor(data.elements.find((e) => e.el === ui.element), data, fitting);
 }
 
 /* The other way of writing the same abundance, under the box. */
-function otherScale(chosen, data, ratio) {
+function otherScale(chosen, data, relative) {
   const element = chosen.el;
   if (element === "H" || element === "He") {
-    return ui.abundScale === "ratio" ? "[M/H] does not apply to H and He, so they are given as A." : "";
+    return ui.abundScale === "A" ? "" : "[M/H] does not apply to H and He, so they are given as A.";
   }
   if (chosen.solar === null) {
-    return `${data.reference} has no solar value for ${element}.` + (ratio ? " Switch to A(X) to change it." : "");
+    return `${data.reference} has no solar value for ${element}.` + (relative ? " Switch to A(X) to change it." : "");
   }
-  if (ratio) return chosen.A === null ? "" : `A(${element}) = ${chosen.A.toFixed(3)}`;
+  if (relative) return chosen.A === null ? "" : `A(${element}) = ${chosen.A.toFixed(3)}`;
   return chosen.ratio === null ? "" : `${ratioName(element)} = ${signed(chosen.ratio, 3)} (${data.reference})`;
 }
 
@@ -1351,10 +1381,17 @@ function otherScale(chosen, data, ratio) {
    a new box under a resting pointer only selected the number. */
 function renderElementEditor(chosen, data, fitting) {
   const editor = $("#element-editor");
+  if (!chosen) {
+    delete editor.dataset.element;
+    editor.replaceChildren(h("p", { class: "hint" },
+      "No element is selected. Click one in the table or in the abundance pattern."));
+    return;
+  }
   const fixedElement = chosen.el === "H";
-  const ratio = asRatio(chosen.el);
-  const label = ratio ? ratioName(chosen.el) : `A(${chosen.el})`;
-  const key = `${chosen.el} ${label}`;
+  const relative = againstSun(chosen.el);
+  const scale = relative ? ui.abundScale : "A";     // what a number typed here means
+  const label = relative ? sunName(chosen.el) : `A(${chosen.el})`;
+  const key = `${chosen.el} ${scale} ${label}`;
   if (editor.dataset.element !== key || !editor.querySelector("input[type=number]")) {
     editor.dataset.element = key;
     const input = h("input", { type: "number", step: "0.05", "aria-label": label });
@@ -1364,7 +1401,7 @@ function renderElementEditor(chosen, data, fitting) {
       // Until the last change is answered the box is ahead of the stored value;
       // writing an older answer into it would undo a step.
       input.dataset.pending = "1";
-      send("abund/set", { element: chosen.el, value: input.value, scale: ratio ? "ratio" : "A" }).then(() => {
+      send("abund/set", { element: chosen.el, value: input.value, scale }).then(() => {
         if (mine !== sent) return;
         delete input.dataset.pending;
         renderAbundances();
@@ -1372,8 +1409,9 @@ function renderElementEditor(chosen, data, fitting) {
     });
     const reset = h("button", { onclick: () => send("abund/set", { element: chosen.el, value: null }) }, "Reset");
     const fit = h("input", { type: "checkbox", onchange: (e) => toggleFit(`abund ${chosen.el}`, e.target.checked) });
-    const meaning = !ratio ? "log10(N_X / N_H) + 12 as used in the synthesis, including [M/H]"
-      : chosen.el === "Fe" ? "A(Fe) minus the Sun's" : `A(${chosen.el}) and A(Fe), each minus the Sun's, subtracted`;
+    const meaning = !relative ? "log10(N_X / N_H) + 12 as used in the synthesis, including [M/H]"
+      : scale === "xh" || chosen.el === "Fe" ? `A(${chosen.el}) minus the Sun's`
+        : `A(${chosen.el}) and A(Fe), each minus the Sun's, subtracted`;
     editor.replaceChildren(
       h("h3", {}, `${chosen.el}  (Z = ${chosen.z})`),
       h("div", { class: "row" }, h("label", { title: meaning }, label), input, reset),
@@ -1383,12 +1421,12 @@ function renderElementEditor(chosen, data, fitting) {
       h("div", { class: "nlte-box", style: "margin-top:8px" }));
   }
   const input = editor.querySelector("input[type=number]");
-  const number = ratio ? chosen.ratio : chosen.A;
+  const number = relative ? sunValue(chosen) : chosen.A;
   const value = number === null ? "" : String(Number(number.toFixed(4)));
   if (!input.dataset.pending && (value === "" || Number(input.value) !== Number(value) || input.value === "")) input.value = value;
-  input.disabled = fixedElement || jobRunning() || (ratio && chosen.solar === null);
+  input.disabled = fixedElement || jobRunning() || (relative && chosen.solar === null);
   editor.querySelector(".row button").disabled = fixedElement || jobRunning() || !chosen.delta;
-  editor.querySelector(".other").textContent = otherScale(chosen, data, ratio);
+  editor.querySelector(".other").textContent = otherScale(chosen, data, relative);
   editor.querySelector(".change").textContent = `Change relative to ${data.baseline}: ${chosen.delta === null ? "–" : (chosen.delta >= 0 ? "+" : "") + chosen.delta.toFixed(3)} dex (on top of [M/H] = ${fmt(data.monh)}).`;
   const fit = editor.querySelector(".fit-box input");
   if (fit) {
@@ -1425,11 +1463,13 @@ function fittedElements(rows) {
 
 function patternFigure(data) {
   const ratio = ui.abundScale === "ratio";
-  const rows = data.elements.filter((r) => (ratio ? r.z > 2 && r.ratio !== null : r.A !== null && r.A > -50));
+  const xh = ui.abundScale === "xh";
+  const absolute = !ratio && !xh;      // A(X); the other two are measured from the Sun
+  const rows = data.elements.filter((r) => (absolute ? r.A !== null && r.A > -50 : r.z > 2 && sunValue(r) !== null));
   const fitted = fittedElements(data.elements);
   const nlte = new Set(S.nlte.elements);
   // Fe itself is the measure of [X/Fe].
-  const height = (r) => (!ratio ? r.A : r.el === "Fe" ? 0 : r.ratio);
+  const height = (r) => (absolute ? r.A : xh ? r.xh : r.el === "Fe" ? 0 : r.ratio);
   const departs = (r) => r.el !== "Fe" && r.ratio !== null && Math.abs(r.ratio) > SAME;
   // An edited Fe moves everything else off solar proportions, so it is marked too.
   const marked = rows.filter((r) => departs(r) || fitted.has(r.el) || nlte.has(r.el) ||
@@ -1442,6 +1482,7 @@ function patternFigure(data) {
     const lines = [`<b>${r.el}</b>  Z = ${r.z}`];
     if (r.el === "Fe") lines.push(data.feh === null ? "" : `[Fe/H] = ${signed(data.feh, 3)}`);
     else if (r.el !== "H" && r.el !== "He" && r.ratio !== null) lines.push(`[${r.el}/Fe] = ${signed(r.ratio, 3)}`);
+    if (xh && r.el !== "Fe") lines.push(`[${r.el}/H] = ${signed(r.xh, 3)}`);
     if (r.A !== null) lines.push(`A(${r.el}) = ${r.A.toFixed(3)}`);
     if (r.solar !== null) lines.push(`Sun: ${r.solar.toFixed(2)}`);
     const errors = fitted.get(r.el);
@@ -1458,14 +1499,16 @@ function patternFigure(data) {
   });
 
   const traces = [];
-  if (!ratio) {
+  // The star is what the plot is about. The Sun is asked for, and stays behind.
+  const withSun = absolute && ui.showSun;
+  if (withSun) {
     const sun = data.elements.filter((r) => r.z <= 92);
     traces.push({
       type: "scatter", mode: "lines", x: sun.map((r) => r.z), y: sun.map((r) => r.solar),
-      connectgaps: false, hoverinfo: "skip", line: { color: css("--compare"), width: 1.2 }, name: "Sun",
+      connectgaps: false, hoverinfo: "skip", line: { color: css("--muted"), width: 1, dash: "dot" }, opacity: 0.7, name: "Sun",
     });
   }
-  traces.push(points(rows.filter((r) => !marked.includes(r)), { mode: "markers", marker: { color: css("--muted"), size: 5 } }));
+  traces.push(points(rows.filter((r) => !marked.includes(r)), { mode: "markers", marker: { color: css("--text"), size: 6 } }));
   const withBar = marked.filter((r) => bar(r) !== null);
   const without = marked.filter((r) => bar(r) === null);
   for (const list of [without, withBar]) {
@@ -1491,8 +1534,11 @@ function patternFigure(data) {
   }));
 
   const reach = rows.flatMap((r) => [height(r) - (bar(r) || 0), height(r) + (bar(r) || 0)]);
-  // [X/Fe] that is solar everywhere must not be blown up to the noise level.
-  const range = ratio ? [Math.min(-0.5, ...reach.map((v) => v - 0.15)), Math.max(0.5, ...reach.map((v) => v + 0.2))] : undefined;
+  // A star that is solar everywhere must not be blown up to the noise level.
+  const range = absolute ? undefined : [Math.min(-0.5, ...reach.map((v) => v - 0.15)), Math.max(0.5, ...reach.map((v) => v + 0.2))];
+  const feh = `[Fe/H] = ${data.feh === null ? "–" : signed(data.feh, 3)}`;
+  const heading = absolute ? feh + (withSun ? `    dotted line: Sun (${data.reference})` : "")
+    : `zero: Sun (${data.reference})    ${xh ? `[M/H] = ${signed(data.monh, 3)}    ` : ""}${feh}`;
   const axis = {
     gridcolor: css("--grid"), zeroline: false, linecolor: css("--border"),
     tickfont: { color: css("--muted"), size: 11 }, title: { font: { color: css("--muted"), size: 12 } },
@@ -1502,12 +1548,12 @@ function patternFigure(data) {
     paper_bgcolor: css("--surface"), plot_bgcolor: css("--surface"), font: { color: css("--text") },
     margin: { l: 58, r: 14, t: 30, b: 40 }, separators: ".", showlegend: false, hovermode: "closest",
     hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--border"), font: { color: css("--text") } },
-    xaxis: { ...axis, title: { ...axis.title, text: "Atomic number" }, range: [ratio ? 1.5 : -0.5, 93.5], dtick: 10 },
-    yaxis: { ...axis, title: { ...axis.title, text: ratio ? "[X/Fe]" : "A(X)" }, range },
-    shapes: ratio ? [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 0, line: { color: css("--muted"), width: 1 }, layer: "below" }] : [],
+    xaxis: { ...axis, title: { ...axis.title, text: "Atomic number" }, range: [absolute ? -0.5 : 1.5, 93.5], dtick: 10 },
+    yaxis: { ...axis, title: { ...axis.title, text: ratio ? "[X/Fe]" : xh ? "[X/H]" : "A(X)" }, range },
+    shapes: absolute ? [] : [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 0, line: { color: css("--muted"), width: 1, dash: "dot" }, layer: "below" }],
     annotations: [{
       xref: "paper", yref: "paper", x: 0, y: 1, xanchor: "left", yanchor: "bottom", showarrow: false,
-      text: `Sun: ${data.reference}${ratio ? "" : " (blue line)"}   [Fe/H] = ${data.feh === null ? "–" : signed(data.feh, 3)}`,
+      text: heading,
       font: { size: 12, color: css("--muted") },
     }, ...names],
   };
@@ -1529,15 +1575,26 @@ async function renderPattern() {
   await Plotly.react(graph, traces, layout, { displayModeBar: false, scrollZoom: true });
   if (graph._pysmeReady) return;
   graph._pysmeReady = true;
+  // A click on a point chooses its element, or puts the chosen one down; a click
+  // beside every point puts it down too. Plotly says only which point was hit,
+  // so the click itself is looked at once Plotly has had its say. A drag, which
+  // zooms, is not a click.
+  let onPoint = false;
   graph.on("plotly_click", (event) => {
     const element = event.points[0]?.customdata?.[0];
     if (!element) return;
+    onPoint = true;
+    if (element === ui.element) return chooseElement(element);
     ui.element = element;
     $("#drawer").classList.remove("collapsed");
     showDrawer("abund");
     renderPattern();
     resizePlot();
   });
+  graph.addEventListener("click", () => setTimeout(() => {
+    if (!onPoint && ui.element) chooseElement(ui.element);
+    onPoint = false;
+  }, 0));
 }
 
 function setView(view) {
@@ -1551,6 +1608,7 @@ function setView(view) {
   for (const item of $$(".plot-toolbar .for-pattern")) item.hidden = !pattern;
   $(".plot-toolbar .for-spectrum").hidden = pattern;
   $("#pattern").hidden = !pattern;       // it covers the spectrum, which stays as it was
+  renderScaleButtons();
   hideReadout();
   if (pattern) renderPattern();
   else resizePlot();
@@ -2247,6 +2305,12 @@ const commands = {
     else h("a", { href: url, download: file }).click();
   },
   async example() { if (await mayDiscard()) { resetView(); send("example"); } },
+  async fitExample() {
+    if (!(await mayDiscard())) return;
+    resetView();
+    // Show what is to be fitted.
+    if (await send("example/fit")) $('#side-tabs [data-tab="fit"]').click();
+  },
   synth() { commitEdits(); send("run", { kind: "synth" }); },
   fit() { commitEdits(); send("run", { kind: "fit" }); },
   stop() { send("cancel"); },
@@ -2467,6 +2531,7 @@ function wire() {
   });
   $("#show-resid").addEventListener("change", renderPlot);
   $("#show-lines").addEventListener("change", updateLineLabels);
+  $("#show-sun").addEventListener("change", (event) => { ui.showSun = event.target.checked; renderPattern(); });
   $("#segment").addEventListener("change", (event) => {
     if (event.target.value === "all") Plotly.relayout($("#plot"), { "xaxis.autorange": true, "yaxis.autorange": true });
     else {
@@ -2476,6 +2541,7 @@ function wire() {
   });
   $("#compare").addEventListener("change", (event) => setCompare(event.target.value === "" ? null : Number(event.target.value)));
 
+  $("#abund-pattern").addEventListener("change", (event) => { $("#btn-apply-pattern").disabled = !event.target.value; });
   $("#btn-apply-pattern").addEventListener("click", async () => {
     const name = $("#abund-pattern").value;
     if (await confirmDialog(`Apply ${name}?`, "This replaces every element abundance, including your edits. [M/H] is kept.", "Apply")) {
@@ -2697,10 +2763,13 @@ async function start() {
   }
   for (const error of options.errors || []) toast(error, "error");
   $("#atmo-source").replaceChildren(...options.atmospheres.map((a) => h("option", { value: a }, a)));
-  $("#abund-pattern").replaceChildren(...options.patterns.map((p) => h("option", { value: p }, p)));
+  // The first entry is shown for abundances that are no pattern's.
+  $("#abund-pattern").replaceChildren(h("option", { value: "", disabled: true }, "Choose a pattern…"),
+    ...options.patterns.map((p) => h("option", { value: p }, p)));
   $("#solar-reference").replaceChildren(...options.patterns.map((p) => h("option", { value: p }, p)));
   $("#solar-reference").value = S.solar_reference;
-  if (options.patterns.includes("asplund2021")) $("#abund-pattern").value = "asplund2021";
+  delete $("#abund-pattern").dataset.inUse;
+  renderAbundSource();
   const { elements } = await request("abund");
   $("#fit-element").replaceChildren(...elements.filter((e) => e.z > 2).map((e) => h("option", { value: e.el }, e.el)));
   $("#fit-element").value = "Mg";

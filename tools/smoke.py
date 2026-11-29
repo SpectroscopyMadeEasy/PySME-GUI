@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check an installed PySME-GUI as a user meets it: it starts, synthesizes the
-solar example, stops a run when asked, is found again when opened twice, and
-quits when asked.
+solar example, stops a run when asked, fits the fit example, is found again when
+opened twice, and quits when asked.
 
     tools/smoke.py ~/.local/bin/pysme-gui             start it with this command
     tools/smoke.py --attach                           use the one already started
@@ -132,6 +132,11 @@ def exercise(api, record):
     api("cancel", {})
     check(finished_job(api)["state"] == "cancelled", "a run stops when asked")
     synthesize(api, "and the next run works")
+
+    api("example/fit", {})
+    api("run", {"kind": "fit"})
+    job = finished_job(api)
+    check(job["state"] == "done", f"the fit example is fitted ({job.get('error') or job['state']})")
 
 
 def attach():
