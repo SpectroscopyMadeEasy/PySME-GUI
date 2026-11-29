@@ -23,7 +23,7 @@ have no release there.
 
 ### macOS (Apple Silicon, macOS 15 or newer)
 
-1. Open `PySME-<version>-macOS-arm64.dmg`.
+1. Open `PySME-GUI-<version>-macOS-arm64.dmg`.
 2. Drag **PySME** onto **Applications**.
 3. Open PySME. The first launch downloads Python, PySME and their dependencies
    (needs a network connection and about 900 MB of disk). Later launches start
@@ -38,7 +38,7 @@ then open *System Settings → Privacy & Security* and choose *Open Anyway*.
 
 ### Linux (x86_64)
 
-Download `PySME-<version>-Linux-x86_64.tar.gz` and unpack it, or clone the
+Download `PySME-GUI-<version>-Linux-x86_64.tar.gz` and unpack it, or clone the
 repository. In the unpacked folder run
 
 ```bash
@@ -59,7 +59,7 @@ again shows it. What it prints when started from the menu is kept in
 
 **New and little tried:** so far it has run only on GitHub's Windows machines.
 
-1. Download `PySME-<version>-Windows-x64.zip`.
+1. Download `PySME-GUI-<version>-Windows-x64.zip`.
 2. **Extract the whole zip file** (right-click, *Extract All…*).
 3. In the extracted folder, open `windows` and double-click
    **Install PySME.cmd**. If Windows shows *Windows protected your PC*, choose
