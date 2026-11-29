@@ -88,6 +88,22 @@ def test_save_and_reload_settings(app, tmp_path):
     assert not other.dirty
 
 
+def test_the_fit_example_is_ready_and_gives_its_true_values_back(app):
+    session, jobs, log = app
+    session.set_params({"teff": 4500})          # something to be replaced
+    session.load_fit_example()
+    assert session.readiness()["fit"] == [] and not session.dirty
+    assert (session.sme.teff, session.sme.monh, session.sme.vsini) == (5770, 0.0, 1.6)
+    assert session.sme.fitparameters == ["monh", "vsini"]
+    status = run(jobs, "fit")
+    assert status["state"] == "done", log.tail()
+    # Made with -0.15 and 4.0; the noise moves them a little.
+    assert session.sme.monh == pytest.approx(-0.15, abs=0.02)
+    assert session.sme.vsini == pytest.approx(4.0, abs=0.15)
+    # Back from the run's own process, the abundances are still known for what they are.
+    assert session.abundances_in_use() == {"pattern": "grevesse2007", "changed": []}
+
+
 def test_synthesis_then_fit_recovers_injected_value(app, tmp_path):
     session, jobs, log = app
     session.load_example()

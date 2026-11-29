@@ -2,9 +2,9 @@
 
 | Your computer | File |
 |---|---|
-| Mac with Apple silicon, macOS 15 or newer | `PySME-@VERSION@-macOS-arm64.dmg` |
-| Windows, 64-bit x86 | `PySME-@VERSION@-Windows-x64.zip` |
-| Linux, x86_64 | `PySME-@VERSION@-Linux-x86_64.tar.gz` |
+| Mac with Apple silicon, macOS 15 or newer | `PySME-GUI-@VERSION@-macOS-arm64.dmg` |
+| Windows, 64-bit x86 | `PySME-GUI-@VERSION@-Windows-x64.zip` |
+| Linux, x86_64 | `PySME-GUI-@VERSION@-Linux-x86_64.tar.gz` |
 
 You do not need Python or conda. Installing needs a network connection that
 reaches github.com and pypi.org, because Python and PySME are downloaded.

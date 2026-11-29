@@ -77,9 +77,9 @@ def package(output):
             note = os.path.join(work, NOTE)
             with open(note, "w", encoding="ascii", newline=newline) as handle:
                 handle.write(text.format(version=version))
-            path = os.path.join(os.path.abspath(output), f"PySME-{version}-{system}.{kind}")
+            path = os.path.join(os.path.abspath(output), f"PySME-GUI-{version}-{system}.{kind}")
             # --add-file takes the folder name given by the --prefix before it.
-            git("archive", f"--format={kind}", f"--prefix=PySME-{version}/",
+            git("archive", f"--format={kind}", f"--prefix=PySME-GUI-{version}/",
                 f"--add-file={note}", "-o", path, "HEAD", "--", "LICENSE", "pysme_gui", *extra)
             written.append(path)
     return written

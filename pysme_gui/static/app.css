@@ -326,6 +326,8 @@ pre { font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-spa
 .table-controls button, .table-controls select { height: 26px; padding-top: 0; padding-bottom: 0; font-size: 12px; }
 .table-notes { grid-row: 2 / 4; grid-column: 3 / 13; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; margin: 0 6px; }
 .abund-legend { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; font-size: 11.5px; line-height: 1.35; }
+.reference-note { margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--warn-text); }
+.in-use { margin: 0 0 6px; }
 .key-nlte { display: inline-block; width: 12px; height: 12px; font-size: 8px; font-weight: 700; line-height: 10px; text-align: center; border: 1px solid var(--muted); border-radius: 3px; }
 .key-fit { display: inline-block; width: 8px; height: 8px; margin-left: 10px; border-radius: 50%; background: var(--accent); }
 .nlte-summary { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }

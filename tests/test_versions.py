@@ -19,13 +19,18 @@ from pysme_gui.jobs import LogBuffer
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def make_source(folder, version, recommended="1.2.0", minimum="1.2.0", below="2.0"):
+def listed(*versions):
+    """A list of installable PySME releases, as ``available_pysme`` gives it."""
+    return [{"version": v, "prerelease": envmanager.is_prerelease(v), "date": ""}
+            for v in versions]
+
+
+def make_source(folder, version, minimum="1.2.0", below="2.0"):
     package = folder / f"src-{version}" / "pysme_gui"
     package.mkdir(parents=True, exist_ok=True)
     (package / "__init__.py").write_text(
         f'__version__ = "{version}"\nUPDATE_REPO = "o/r"\nUPDATE_REF = "b"\n'
-        f'PYSME_RECOMMENDED = "{recommended}"\nPYSME_MINIMUM = "{minimum}"\n'
-        f'PYSME_BELOW = "{below}"\n'
+        f'PYSME_MINIMUM = "{minimum}"\nPYSME_BELOW = "{below}"\n'
     )
     return str(package.parent)
 
@@ -42,6 +47,8 @@ def home(tmp_path, monkeypatch):
 
     result = Home()
     result.calls = calls
+    result.releases = listed("1.2.0")      # what can be installed
+    monkeypatch.setattr(envmanager, "available_pysme", lambda: list(result.releases))
     result.source = lambda version, **kw: make_source(tmp_path, version, **kw)
 
     def create_env(version, gui_id, lock=None, log=print):
@@ -80,7 +87,6 @@ def in_use():
 
 def test_this_interface_declares_a_consistent_range():
     constants = envmanager.package_constants(os.path.join(REPO, "pysme_gui"))
-    assert envmanager.supports(constants, constants["recommended"])
     assert envmanager.supports(constants, constants["minimum"])
 
 
@@ -121,6 +127,53 @@ def test_release_list_skips_source_only_and_yanked():
     found = envmanager.parse_releases(data, ("darwin", "arm64", "15.0"))
     assert [r["version"] for r in found] == ["1.10.0", "1.3.0rc1", "1.2.0"]
     assert [r["prerelease"] for r in found] == [False, True, False]
+
+
+@pytest.mark.parametrize("versions, recommended, installed", [
+    # A newer pre-release does not displace the final release.
+    (("1.4.0rc1", "1.3.0", "1.2.1"), "1.3.0", "1.3.0"),
+    # By version, whatever the order of the list.
+    (("1.2.1", "1.10.0", "1.3.0"), "1.10.0", "1.10.0"),
+    # No final release yet: nothing is recommended, the newest is installed.
+    (("1.3.0rc2", "1.3.0rc3"), None, "1.3.0rc3"),
+    # Releases outside the supported range count for neither.
+    (("2.0.0", "1.3.0rc3", "1.1.1"), None, "1.3.0rc3"),
+    (("2.0.0", "1.2.1", "1.1.1"), "1.2.1", "1.2.1"),
+])
+def test_only_a_final_release_is_recommended(versions, recommended, installed):
+    constants = {"minimum": "1.2.0", "below": "2.0"}
+    assert envmanager.recommended_pysme(constants, listed(*versions)) == recommended
+    assert envmanager.new_install_pysme(constants, listed(*versions)) == installed
+
+
+def test_nothing_installable_is_said_plainly():
+    constants = {"minimum": "1.2.0", "below": "2.0"}
+    assert envmanager.recommended_pysme(constants, None) is None
+    with pytest.raises(RuntimeError, match="has a package for this computer"):
+        envmanager.new_install_pysme(constants, listed("1.1.1", "2.0.0"))
+
+
+@pytest.mark.parametrize("versions, installed, says_so", [
+    (("1.3.0rc3", "1.2.1", "1.2.0"), "1.2.1", False),
+    (("1.3.0rc3", "1.3.0rc2"), "1.3.0rc3", True),
+])
+def test_first_launch_follows_what_can_be_installed(home, versions, installed, says_so):
+    home.releases = listed(*versions)
+    lines = []
+    envmanager.setup(home.source("1.0.0"), log=lines.append)
+    assert in_use() == ("1.0.0", installed)
+    assert any("No final PySME release" in line for line in lines) is says_so
+
+
+def test_a_list_that_cannot_be_had_is_reported(home, monkeypatch):
+    def no_network():
+        raise OSError("no network")
+
+    monkeypatch.setattr(envmanager, "available_pysme", no_network)
+    with pytest.raises(RuntimeError, match="list of PySME versions: no network"):
+        envmanager.setup(home.source("1.0.0"), log=quiet)
+    assert envmanager.selection() == (None, None)
+    assert not os.listdir(os.path.join(envmanager.app_home(), "gui"))
 
 
 def test_first_launch_installs_the_recommended_version(home):
@@ -224,7 +277,8 @@ def test_new_disk_image_keeps_the_chosen_pysme(home):
     envmanager.use_env(envmanager.install_pysme("1.3.0", log=quiet), log=quiet)
     chosen = envmanager.selection()[1]
     home.calls.clear()
-    envmanager.setup(home.source("1.1.0", recommended="1.4.0"), bundle_id="b", log=quiet)
+    home.releases = listed("1.4.0", "1.3.0", "1.2.0")
+    envmanager.setup(home.source("1.1.0"), bundle_id="b", log=quiet)
     assert in_use() == ("1.1.0", "1.3.0") and envmanager.selection()[1] == chosen
     assert not [c for c in home.calls if c[0] == "create"]
     assert envmanager.current_record()["notice"] is None
@@ -233,7 +287,8 @@ def test_new_disk_image_keeps_the_chosen_pysme(home):
 def test_new_disk_image_that_drops_the_chosen_pysme_says_so_and_keeps_it(home):
     envmanager.setup(home.source("1.0.0"), log=quiet)
     old = envmanager.selection()[1]
-    envmanager.setup(home.source("2.0.0", recommended="1.5.0", minimum="1.5.0"), log=quiet)
+    home.releases = listed("1.5.0", "1.2.0")
+    envmanager.setup(home.source("2.0.0", minimum="1.5.0"), log=quiet)
     assert in_use() == ("2.0.0", "1.5.0")
     assert "1.2.0 is still installed" in envmanager.current_record()["notice"]
     assert envmanager.env_info(old)
@@ -287,7 +342,7 @@ def test_interface_update_and_back_never_change_pysme(home, monkeypatch):
     envmanager.setup(home.source("1.0.0"), log=quiet)
     envmanager.use_env(envmanager.install_pysme("1.3.0", log=quiet), log=quiet)
     chosen = envmanager.selection()[1]
-    monkeypatch.setenv(envmanager.SOURCE_ENV, home.source("1.1.0", recommended="1.4.0"))
+    monkeypatch.setenv(envmanager.SOURCE_ENV, home.source("1.1.0"))
     envmanager.update_gui(log=quiet)
     assert in_use() == ("1.1.0", "1.3.0")
     # Switching PySME in between must not lose the way back to the old interface.
@@ -322,6 +377,10 @@ def test_update_check_reports_both_separately(home, monkeypatch):
     assert result["gui_newer"] and "1.5.0 or newer" in result["gui_blocked"]
     assert [r["version"] for r in result["releases"]] == ["1.4.0rc1", "1.3.0", "1.2.0"]
     assert result["pysme_new"] == "1.3.0"
+    assert result["recommended"] == "1.3.0"
+    releases[:] = listed("1.4.0rc1", "1.3.0rc1")
+    assert updater.check()["recommended"] is None
+    releases[:] = listed("2.1.0", "1.4.0rc1", "1.3.0", "1.2.0", "1.1.0")
     # Once installed it is not announced again, even while an older one is used.
     envmanager.install_pysme("1.3.0", log=quiet)
     assert updater.check()["pysme_new"] is None
@@ -453,9 +512,8 @@ def test_what_a_check_found_is_judged_by_what_is_chosen_now(home, monkeypatch):
     asked = []
     monkeypatch.setattr(envmanager, "latest_gui", lambda: asked.append(1) or envmanager.read_constants(
         '__version__ = "1.1.0"\nPYSME_MINIMUM = "1.2.0"\nPYSME_BELOW = "2.0"\n'))
-    monkeypatch.setattr(envmanager, "available_pysme", lambda: [
-        {"version": "1.3.0", "prerelease": False, "date": ""}])
     envmanager.setup(home.source("1.0.0"), log=quiet)
+    home.releases = listed("1.3.0")                            # published since
     updater = Updater(LogBuffer())
     assert updater.latest is None
     first = updater.check()

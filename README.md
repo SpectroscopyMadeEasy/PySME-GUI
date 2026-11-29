@@ -23,7 +23,7 @@ have no release there.
 
 ### macOS (Apple Silicon, macOS 15 or newer)
 
-1. Open `PySME-<version>-macOS-arm64.dmg`.
+1. Open `PySME-GUI-<version>-macOS-arm64.dmg`.
 2. Drag **PySME** onto **Applications**.
 3. Open PySME. The first launch downloads Python, PySME and their dependencies
    (needs a network connection and about 900 MB of disk). Later launches start
@@ -38,7 +38,7 @@ then open *System Settings → Privacy & Security* and choose *Open Anyway*.
 
 ### Linux (x86_64)
 
-Download `PySME-<version>-Linux-x86_64.tar.gz` and unpack it, or clone the
+Download `PySME-GUI-<version>-Linux-x86_64.tar.gz` and unpack it, or clone the
 repository. In the unpacked folder run
 
 ```bash
@@ -59,7 +59,7 @@ again shows it. What it prints when started from the menu is kept in
 
 **New and little tried:** so far it has run only on GitHub's Windows machines.
 
-1. Download `PySME-<version>-Windows-x64.zip`.
+1. Download `PySME-GUI-<version>-Windows-x64.zip`.
 2. **Extract the whole zip file** (right-click, *Extract All…*).
 3. In the extracted folder, open `windows` and double-click
    **Install PySME.cmd**. If Windows shows *Windows protected your PC*, choose
@@ -83,8 +83,11 @@ are not supported because PySME publishes no binary packages for them.
 
 ## Using it
 
-- **Try it:** press *Try the solar example*, then *Synthesize*. The first use of
+- **Try it:** press *Try a Synthesize example*, then *Synthesize*. The first use of
   a model atmosphere grid downloads it to `~/.sme`.
+- **Try a fit:** press *Try a Fit example* (or *⋯ → Try a Fit example*), then
+  *Fit*. It loads a simulated spectrum made with [M/H] = −0.15 and
+  v sin i = 4.0 km/s, with both selected as free parameters.
 - **Your own star:** load a VALD line list (extract stellar or extract all), set
   the parameters and a wavelength range, press *Synthesize*.
 - **Observations:** *Import spectrum…* reads text or CSV files: `wave flux`,
@@ -116,15 +119,25 @@ are not supported because PySME publishes no binary packages for them.
   the corner of an element turns NLTE on for it (outlined where a grid exists,
   filled when on; the grid is chosen on the right). Point at an element to get the
   dot that makes its abundance a free parameter.
-- **[X/Fe]:** switch the table from A(X) to [X/Fe] to read and type abundances
-  relative to the *Solar reference*; the Fe box then holds [Fe/H], and H and He
-  stay A(X). Typing changes that element only, so a new Fe moves the others'
+- **[X/H] and [X/Fe]:** switch the table from A(X) to either to read and type
+  abundances relative to the *Reference Sun*; H and He stay A(X), and in [X/Fe]
+  the Fe box holds [Fe/H]. Typing changes that element only, so a new Fe moves the others'
   [X/Fe]. Choosing another reference changes no abundance. Fit results list [X/Fe]
   too. Its errors are PySME's own for that element, without those of Fe or of the
-  solar values; none are given when Fe was fitted as well.
-- **Abundance pattern:** the switch above the plot shows A(X) or [X/Fe] against
-  atomic number, with error bars from the last fit while its values are unchanged.
-  Click a point to select that element in the table.
+  solar values; none are given when Fe was fitted as well. What the star's
+  abundances themselves are is shown under *Star's abundances* on the *Model* tab;
+  *Apply* there replaces them with a solar pattern, and sets the reference to the
+  same one. A saved `.sme` notes which pattern changed abundances started from;
+  for a file without that note whose values are no pattern's, it says *values
+  from the file*.
+- **Abundance pattern:** the switch above the plot shows A(X), [X/H] or [X/Fe]
+  against atomic number, with error bars from the last fit while its values are
+  unchanged. A(X) shows the star alone; *Show Sun* adds the reference Sun as a
+  dotted line. In [X/H] and [X/Fe] the Sun is the zero line. A change of [M/H]
+  moves every element but H and He by the same amount, which [X/H] shows well;
+  one you have changed keeps its distance from the others.
+  Click a point to select that element in the table. To unselect it, click the
+  point or its box in the table again, or an empty part of the pattern.
 - **Light or dark:** the button at the top right (*View → Appearance* on macOS)
   matches the system, or stays light or dark. The choice is remembered, and
   exported PNG figures are always light.
@@ -161,9 +174,12 @@ interface used before is an older one.
 **PySME.** Several versions can be installed side by side. *Install* adds one
 from PyPI (on Windows, from PySME's releases on GitHub) without switching to it; *Use* switches (after a restart); *Remove*
 deletes one that is not in use. Only releases with a ready-made package for your
-computer are listed, pre-releases only on request. This interface supports the
-range given by `PYSME_MINIMUM` and `PYSME_BELOW`, and new users get
-`PYSME_RECOMMENDED`.
+computer are listed, pre-releases only on request (or all of them while there is
+no final release for your computer). This interface supports the range given by
+`PYSME_MINIMUM` and `PYSME_BELOW`. The newest final release in it is marked
+*recommended*, and a new installation gets it. While there is none for your
+system (Windows, until PySME 1.3.0), a new installation gets the newest
+pre-release, and nothing is marked.
 
 **Reproducing a setup.** Each installation records the exact version of every
 package. *Help → Reinstall PySME…* rebuilds the one in use from that list.
@@ -172,7 +188,7 @@ get the same installation as the app), or save the *Package list…* and install
 elsewhere with Python 3.12:
 
 ```bash
-pip install --only-binary pysme-astro -r pysme-1.3.0rc3-packages.txt
+pip install --only-binary pysme-astro -r pysme-1.2.1-packages.txt
 ```
 
 Builds differ between systems, so results need not agree bit for bit. Model

@@ -945,7 +945,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         gui(file, "Export Spectrum as CSV…", "exportCsv", "e")
         gui(file, "Export Plot as PNG…", "exportPng", "e", [.command, .shift])
         file.addItem(.separator())
-        gui(file, "Load Solar Example", "example")
+        gui(file, "Try a Synthesize Example", "example")
+        gui(file, "Try a Fit Example", "fitExample")
         add(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
 
         let edit = menu("Edit")

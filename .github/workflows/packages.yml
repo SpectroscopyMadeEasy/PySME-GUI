@@ -111,7 +111,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          dmg="dist/PySME-$VERSION-macOS-arm64.dmg"
+          dmg="dist/PySME-GUI-$VERSION-macOS-arm64.dmg"
           mount="$RUNNER_TEMP/mounted"
           hdiutil verify "$dmg"
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
@@ -201,9 +201,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/download"
-          tar -xzf PySME-*-Linux-x86_64.tar.gz
+          tar -xzf PySME-GUI-*-Linux-x86_64.tar.gz
           mkdir -p "$RUNNER_TEMP/user home"
-          HOME="$RUNNER_TEMP/user home" PySME-*/linux/install.sh
+          HOME="$RUNNER_TEMP/user home" PySME-GUI-*/linux/install.sh
 
       - name: The installed program starts, synthesizes and quits
         run: |
@@ -238,7 +238,7 @@ jobs:
         run: |
           $base = Join-Path $env:RUNNER_TEMP "测试 user"
           New-Item -ItemType Directory -Force -Path "$base\download", "$base\home" | Out-Null
-          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\download" -Filter "PySME-*-Windows-x64.zip" | Select-Object -First 1
+          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\download" -Filter "PySME-GUI-*-Windows-x64.zip" | Select-Object -First 1
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$base\download"
           $folder = (Get-ChildItem -LiteralPath "$base\download" -Directory | Select-Object -First 1).FullName
           "BASE=$base" >> $env:GITHUB_ENV
@@ -282,9 +282,9 @@ jobs:
         run: |
           set -euo pipefail
           names=(
-            "PySME-$VERSION-macOS-arm64.dmg"
-            "PySME-$VERSION-Windows-x64.zip"
-            "PySME-$VERSION-Linux-x86_64.tar.gz"
+            "PySME-GUI-$VERSION-macOS-arm64.dmg"
+            "PySME-GUI-$VERSION-Windows-x64.zip"
+            "PySME-GUI-$VERSION-Linux-x86_64.tar.gz"
           )
           # All three, or nothing is made.
           for name in "${names[@]}"; do
