@@ -113,7 +113,9 @@ def test_only_a_dropped_file_may_be_large_and_it_needs_the_token(server, monkeyp
 
 def test_the_page_keeps_the_browser_from_opening_a_dropped_file():
     """Both events have to be held back, or the page is replaced by the file."""
-    script = read(os.path.join(REPO, "pysme_gui", "static", "app.js")).decode()
+    # Read as text: a checkout on Windows ends its lines differently.
+    with open(os.path.join(REPO, "pysme_gui", "static", "app.js"), encoding="utf-8") as handle:
+        script = handle.read()
     wiring = script[script.index("function wireDrop()"):script.index("window.guiCommand")]
     assert wiring.count("event.preventDefault()") == 2
     assert 'addEventListener("dragover", over)' in wiring
