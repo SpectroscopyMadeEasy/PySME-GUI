@@ -83,6 +83,32 @@ jobs:
             Tee-Object -Append -FilePath $env:CI_LOG
           if ($failed -ne 0) { throw "the check failed" }
 
+      # The interface set this up when it was started above. Starting the file is
+      # what Explorer does on a double click.
+      - name: A double-clicked .sme file opens in PySME
+        run: |
+          try {
+            $env:USERPROFILE = "$env:BASE\home"
+            $current = Get-Content -LiteralPath "$env:PYSME_GUI_HOME\current.json" -Raw -Encoding utf8 | ConvertFrom-Json
+            $python = "$env:PYSME_GUI_HOME\envs\$($current.current.env)\venv\Scripts\python.exe"
+            $command = (Get-Item -LiteralPath "HKCU:\Software\Classes\PySME-GUI.sme\shell\open\command").GetValue("")
+            "double click runs: $command" | Tee-Object -Append -FilePath $env:CI_LOG
+            $file = Join-Path $env:BASE "练习 exercise.sme"
+            $env:PYTHONPATH = "$env:PYSME_GUI_HOME\gui\$($current.current.gui)"
+            & $python -c "import sys; from pysme_gui.session import Session; s = Session(); s.load_example(); s.save(sys.argv[1])" $file
+            if ($LASTEXITCODE -ne 0) { throw "the example file was not written" }
+            $env:PYTHONPATH = $null
+            Start-Process -FilePath $file
+            python tools/smoke.py --opened $file 2>&1 | Tee-Object -Append -FilePath $env:CI_LOG
+            $failed = $LASTEXITCODE
+            Get-Content -LiteralPath "$env:PYSME_GUI_HOME\pysme-gui.log" -Encoding utf8 -ErrorAction SilentlyContinue |
+              Select-Object -Last 15 | Tee-Object -Append -FilePath $env:CI_LOG
+            if ($failed -ne 0) { throw "the check failed" }
+          } catch {
+            "$_" | Add-Content -LiteralPath $env:CI_LOG -Encoding utf8
+            throw
+          }
+
       - name: Started twice, it is one and the same
         run: |
           $env:USERPROFILE = "$env:BASE\home"
@@ -116,6 +142,9 @@ jobs:
           foreach ($folder in "Programs", "DesktopDirectory") {
             $path = Join-Path ([Environment]::GetFolderPath($folder)) "PySME.lnk"
             if (Test-Path -LiteralPath $path) { throw "a shortcut is still there" }
+          }
+          foreach ($key in "PySME-GUI.sme", ".sme") {
+            if (Test-Path -LiteralPath "HKCU:\Software\Classes\$key") { throw "the file association is still there: $key" }
           }
 
       # The full log needs a GitHub sign-in; an annotation can be read without.

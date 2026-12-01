@@ -16,6 +16,14 @@ UV_VERSION=0.13.10
 
 if [ "${1:-}" = "--uninstall" ]; then
     rm -rf "$DATA" "$BIN/pysme-gui" "$APPS/pysme-gui.desktop"
+    # The file type the interface adds for double-clicking .sme files
+    # (pysme_gui/associate.py).
+    TYPES=${XDG_DATA_HOME:-$HOME/.local/share}/mime
+    if [ -f "$TYPES/packages/pysme-gui.xml" ]; then
+        rm -f "$TYPES/packages/pysme-gui.xml"
+        if command -v update-mime-database >/dev/null; then update-mime-database "$TYPES" || true; fi
+        if command -v update-desktop-database >/dev/null; then update-desktop-database "$APPS" || true; fi
+    fi
     echo "Removed PySME-GUI. Model data in ~/.sme was kept."
     exit 0
 fi

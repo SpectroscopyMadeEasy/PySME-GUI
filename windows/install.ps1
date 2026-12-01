@@ -85,6 +85,39 @@ namespace PySMEInstaller
 }
 '@
 
+# What the interface writes so that a double click on an .sme file opens PySME
+# (pysme_gui/associate.py).
+function Remove-FileAssociation {
+    $name = "PySME-GUI.sme"
+    $classes = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\Classes", $true)
+    if (-not $classes) { return }
+    try {
+        $command = $classes.OpenSubKey("$name\shell\open\command")
+        if (-not $command) { return }
+        $text = [string]$command.GetValue("")
+        $command.Close()
+        # Only if it leads to this installation.
+        $inside = $Data.TrimEnd("\") + "\"
+        if ($text.IndexOf($inside, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return }
+        $classes.DeleteSubKeyTree($name, $false)
+        $extension = $classes.OpenSubKey(".sme", $true)
+        if (-not $extension) { return }
+        if ([string]$extension.GetValue("") -eq $name) { $extension.DeleteValue("") }
+        $others = $extension.OpenSubKey("OpenWithProgids", $true)
+        if ($others) {
+            $others.DeleteValue($name, $false)
+            $unused = ($others.ValueCount -eq 0) -and ($others.SubKeyCount -eq 0)
+            $others.Close()
+            if ($unused) { $extension.DeleteSubKey("OpenWithProgids", $false) }
+        }
+        $unused = ($extension.ValueCount -eq 0) -and ($extension.SubKeyCount -eq 0)
+        $extension.Close()
+        if ($unused) { $classes.DeleteSubKey(".sme", $false) }
+    } finally {
+        $classes.Close()
+    }
+}
+
 function Remove-Installation {
     if (Test-Path -LiteralPath $Data) {
         # Never delete a folder that is not an installation of this program.
@@ -108,6 +141,7 @@ function Remove-Installation {
     foreach ($link in $Links) {
         if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }
     }
+    Remove-FileAssociation
 }
 
 function Get-Uv {

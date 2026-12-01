@@ -9,6 +9,7 @@ import io
 import math
 import os
 import re
+import tempfile
 import time
 
 import numpy as np
@@ -243,6 +244,7 @@ class Session:
     def reset(self):
         self.sme = default_sme()
         self.path = None
+        self.dropped_name = None   # what to call work that came without a place
         self.linelist_file = None
         self._new_linelist()
         self.obs = None          # full observation, list of segment dicts
@@ -295,6 +297,39 @@ class Session:
             )
         else:
             self.import_spectrum(path)
+
+    def open_dropped(self, name, data):
+        """Open a file that was dragged onto the window.
+
+        The page gets what the file holds and its name, but not where it is, so it
+        is read from a copy of our own. Nothing may point at that copy
+        afterwards: it is gone, and Save has to ask for a place.
+        """
+        name = os.path.basename(str(name).replace("\\", "/")) or "the file"
+        extension = os.path.splitext(name)[1].lower()
+        if not re.fullmatch(r"\.[a-z0-9]{1,10}", extension):
+            extension = ""
+        # Windows may keep a file busy for a moment; that must not fail the load.
+        with tempfile.TemporaryDirectory(
+            prefix="pysme-gui-drop-", ignore_cleanup_errors=True
+        ) as folder:
+            copy = os.path.join(folder, "dropped" + extension)
+            with open(copy, "wb") as handle:
+                handle.write(data)
+
+            def named(text):
+                return text.replace(copy, name).replace(os.path.basename(copy), name)
+
+            try:
+                self.open_path(copy)
+            except UserError as exc:
+                raise UserError(named(str(exc)))
+        self.notes = [named(note) for note in self.notes]
+        if extension in SME_EXTENSIONS:
+            self.path = None
+            self.dropped_name = os.path.splitext(name)[0] + ".sme"
+        elif extension in LINELIST_EXTENSIONS:
+            self.linelist_file = name
 
     def load_sme(self, path):
         try:
@@ -1056,6 +1091,7 @@ class Session:
         return clean({
             "revision": self.revision,
             "path": self.path,
+            "dropped_name": self.dropped_name,
             "dirty": self.dirty,
             "params": params,
             "atmo": {k: getattr(sme.atmo, k) for k in ("source", "method", "geom", "depth", "interp")},

@@ -393,6 +393,11 @@ table.line-sources { width: auto; min-width: min(620px, 100%); }
 #line-table td.refs { white-space: nowrap; cursor: default; }
 
 
+/* Shown while a file is held over the window; it takes no clicks or drops itself. */
+#drop-zone { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.25); pointer-events: none; }
+#drop-zone[hidden] { display: none; }
+#drop-zone div { margin: 16px; padding: 26px 44px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 17px; text-align: center; }
+
 .toasts { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 50; max-width: 460px; }
 .toast { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 9px 12px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.2); display: flex; gap: 10px; align-items: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast.error { border-left-color: var(--err); }
