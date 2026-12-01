@@ -39,6 +39,24 @@ jobs:
           rm -rf "$RUNNER_TEMP/download"      # it must not depend on the download
           HOME="$RUNNER_TEMP/user home" python3 tools/smoke.py "$RUNNER_TEMP/user home/.local/bin/pysme-gui"
 
+      # The interface set this up when it was started above; "gio open" is what a
+      # file manager does on a double click.
+      - name: A double-clicked .sme file opens in PySME
+        run: |
+          sudo apt-get install -qq -y libglib2.0-bin shared-mime-info
+          export HOME="$RUNNER_TEMP/user home"
+          data="$HOME/.local/share"
+          desktop-file-validate "$data/applications/pysme-gui.desktop"
+          gui_id=$(sed -n 's/^gui=//p' "$data/pysme-gui/current.sh")
+          env_id=$(sed -n 's/^env=//p' "$data/pysme-gui/current.sh")
+          file="$RUNNER_TEMP/an exercise.sme"
+          PYTHONPATH="$data/pysme-gui/gui/$gui_id" "$data/pysme-gui/envs/$env_id/venv/bin/python" -c \
+            'import sys; from pysme_gui.session import Session; s = Session(); s.load_example(); s.save(sys.argv[1])' "$file"
+          gio info -a standard::content-type "$file" | tee /dev/stderr | grep -q application/x-pysme-sme
+          gio mime application/x-pysme-sme | tee /dev/stderr | grep -q pysme-gui.desktop
+          BROWSER=true gio open "$file"
+          python3 tools/smoke.py --opened "$file" || { tail -n 20 "$data/pysme-gui/pysme-gui.log"; exit 1; }
+
       # On a real kernel: one request, right token and all, from this user and
       # from another one.
       - name: Another user of the computer is refused, token and all
@@ -85,3 +103,11 @@ jobs:
           uv=$(command -v uv || echo "$data/bin/uv")
           "$uv" pip install --python "$python" pytest
           HOME="$RUNNER_TEMP/test home" "$python" -m pytest -q -p no:cacheprovider tests --show-capture=no
+
+      - name: It can be removed
+        run: |
+          export HOME="$RUNNER_TEMP/user home"
+          linux/install.sh --uninstall
+          test ! -e "$HOME/.local/share/pysme-gui"
+          test ! -e "$HOME/.local/share/applications/pysme-gui.desktop"
+          test ! -e "$HOME/.local/share/mime/packages/pysme-gui.xml"

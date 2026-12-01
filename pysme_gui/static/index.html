@@ -19,7 +19,7 @@
     </div>
     <div class="group">
       <button id="btn-new" data-cmd="new" title="Start an empty setup">New</button>
-      <button id="btn-open" data-cmd="open" title="Open an .sme or IDL .inp file (⌘O)">Open…</button>
+      <button id="btn-open" data-cmd="open" title="Open an .sme or IDL .inp file (⌘O), or drop one onto the window">Open…</button>
       <button id="btn-import" data-cmd="import" title="Import an observed spectrum (text or CSV)">Import spectrum…</button>
       <button id="btn-save" data-cmd="save" title="Save as .sme (⌘S)">Save</button>
       <div class="menu">
@@ -335,6 +335,7 @@
     </section>
   </main>
 
+  <div id="drop-zone" aria-hidden="true" hidden><div>Drop to open</div></div>
   <div class="toasts" id="toasts" aria-live="assertive"></div>
   <dialog id="dialog"></dialog>
 

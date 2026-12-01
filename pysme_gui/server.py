@@ -26,7 +26,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import ISSUE_REPO, __version__, envmanager, instance, localpeer, report
+from . import ISSUE_REPO, __version__, associate, envmanager, instance, localpeer, report
 from .envmanager import is_within
 from .jobs import JobManager, LogBuffer
 from .session import Session, UserError, available_options
@@ -34,6 +34,8 @@ from .session import Session, UserError, available_options
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 THEMES = ("auto", "light", "dark")
 MAX_BODY = 5_000_000
+# A file dragged onto the window is sent whole.
+MAX_DROP = 200_000_000
 # A connection that sends nothing for this long is closed (seconds).
 IDLE_LIMIT = 120
 # Stated here: Windows takes these from its registry, where other programs may
@@ -639,6 +641,8 @@ class App:
                 session.reset()
             elif route == "open":
                 session.open_path(body["path"])
+            elif route == "drop":
+                session.open_dropped(body["name"], body["data"])
             elif route == "linelist/load":
                 session.load_linelist(body["path"])
             elif route == "linelist/edit":
@@ -768,13 +772,18 @@ def make_handler(app):
                 length = -1
             if length < 0:
                 return self._refuse("Bad request", 400)
-            if length > MAX_BODY:
+            route = url.path[5:]
+            dropped = route == "drop"       # a file's own bytes, not JSON
+            if length > (MAX_DROP if dropped else MAX_BODY):
                 return self._refuse("Request too large", 413)
             raw = self.rfile.read(length)
 
             def action():
+                if dropped:
+                    name = parse_qs(url.query).get("name", [""])[0]
+                    return app.post(route, {"name": name, "data": raw})
                 body = json.loads(raw or b"{}")
-                return app.post(url.path[5:], body)
+                return app.post(route, body)
 
             return self._api(action)
 
@@ -878,6 +887,13 @@ def show(url, through_file=False):
               "terminal to get the address.", flush=True)
 
 
+def associate_files():
+    try:
+        associate.register()
+    except Exception as exc:    # opening by double click is a convenience
+        print(f"WARNING .sme files could not be set to open with PySME: {exc}", flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="pysme-gui", description="PySME graphical interface")
     parser.add_argument("file", nargs="?", help=".sme file, line list or spectrum to open")
@@ -899,7 +915,10 @@ def main(argv=None):
                 show(url, cannot_tell_users())
             return
 
-    if envmanager.is_within(os.path.dirname(os.path.abspath(__file__)), envmanager.app_home()):
+    installed = envmanager.is_within(
+        os.path.dirname(os.path.abspath(__file__)), envmanager.app_home()
+    )
+    if installed:
         try:
             envmanager.keep_private()           # also for installations made earlier
         except (OSError, RuntimeError) as exc:
@@ -940,6 +959,8 @@ def main(argv=None):
         print("To quit: ⋯ → Quit PySME in the window, or Ctrl-C here.", flush=True)
         if not args.no_browser:
             show(url, cannot_tell_users())
+        if installed:       # not when run from the source; the page need not wait
+            threading.Thread(target=associate_files).start()
     try:
         server.serve_forever()
     finally:

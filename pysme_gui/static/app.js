@@ -5,6 +5,11 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+/* An Enter that asks for something. The one that ends what an input method is
+   composing (Chinese, Japanese) only takes the text. Both marks are needed:
+   where the composition ends just before the key, only keyCode 229 is left. */
+const isEnter = (event) => event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
+
 /* Build DOM nodes. All data goes in through textContent, never innerHTML. */
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -51,9 +56,10 @@ const NATIVE = Boolean(window.webkit && window.webkit.messageHandlers && window.
 async function request(path, body) {
   const options = { headers: { "X-PySME-Token": TOKEN } };
   if (body !== undefined) {
+    const raw = body instanceof Blob;             // a file's own bytes
     options.method = "POST";
-    options.headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(body);
+    options.headers["Content-Type"] = raw ? "application/octet-stream" : "application/json";
+    options.body = raw ? body : JSON.stringify(body);
   }
   let response;
   try {
@@ -215,7 +221,7 @@ function renderTop() {
   $("#btn-stop").hidden = !busy;
   for (const id of ["#btn-new", "#btn-open", "#btn-import", "#btn-save"]) $(id).disabled = busy;
   $("#forms").disabled = busy;
-  const name = S.path ? baseName(S.path) : "Untitled";
+  const name = S.path ? baseName(S.path) : S.dropped_name || "Untitled";
   document.title = `${name}${S.dirty ? " •" : ""} — PySME`;
   $("#btn-quit").hidden = !S.can_quit;          // the Mac app has its own menu
   const badge = $("#stage-badge");
@@ -403,7 +409,7 @@ function rangeRows(container, ranges, onCommit) {
     const field = (value, placeholder, label) => h("input", {
       type: "number", step: "any", value, placeholder, "aria-label": label,
       oninput: () => { edited = true; },
-      onkeydown: (event) => { if (event.key === "Enter") event.target.blur(); },
+      onkeydown: (event) => { if (isEnter(event)) event.target.blur(); },
     });
     const drop = () => { edited = false; row.remove(); onCommit(read()); };
     const row = h("div", { class: "ranges" },
@@ -436,7 +442,7 @@ function synthSetupControls() {
       // Without a range there is nothing to store the step with yet.
       if (synthRanges.length) sendFrom(step, "synthsetup", { ranges: synthRanges, step: step.value }, () => writeStep(false));
     },
-    onkeydown: (event) => { if (event.key === "Enter") step.blur(); },
+    onkeydown: (event) => { if (isEnter(event)) step.blur(); },
   });
   stepFromServer = undefined;
   return [h("div", { id: "synth-ranges" }), h("div", { class: "grid", style: "margin-top:8px" },
@@ -1815,7 +1821,7 @@ function browseDialog({ mode, title, extensions, name }) {
       localStorageSet("pysme-dir", directory);
       $("#dialog").close();
     };
-    filename.addEventListener("keydown", (e) => e.key === "Enter" && confirm());
+    filename.addEventListener("keydown", (e) => isEnter(e) && confirm());
     async function list(target) {
       let data;
       try {
@@ -2017,7 +2023,7 @@ function advancedSettings(info) {
   const button = h("button", {
     onclick: (e) => { e.target.textContent = "Checking…"; e.target.disabled = true; save(python.value); },
   }, "Check and save");
-  python.addEventListener("keydown", (e) => { if (e.key === "Enter") button.click(); });
+  python.addEventListener("keydown", (e) => { if (isEnter(e)) button.click(); });
 
   const section = h("details", { class: "advanced", ontoggle: () => { ui.advancedOpen = section.open; } },
     h("summary", {}, "Advanced"),
@@ -2263,7 +2269,7 @@ const commands = {
   },
   async saveAs() {
     commitEdits();
-    const path = await pickFile({ mode: "save", title: "Save as", extensions: ["sme"], name: S.path ? baseName(S.path) : "spectrum.sme" });
+    const path = await pickFile({ mode: "save", title: "Save as", extensions: ["sme"], name: S.path ? baseName(S.path) : S.dropped_name || "spectrum.sme" });
     if (path && (await send("save", { path }))) toast("Saved.");
   },
   async exportCsv() {
@@ -2346,6 +2352,61 @@ function resetView() {
   }
 }
 
+/* ------------------------------------------------------------ dropped files */
+
+const MAX_DROP = 200e6;                           // as much as the server takes
+const carriesFiles = (event) => Boolean(event.dataTransfer) && [...event.dataTransfer.types].includes("Files");
+
+/* A file dragged onto the window is opened as Open would. The page learns what
+   it holds and what it is called, but not where it is, so Save asks for a place. */
+async function openDropped(files) {
+  if (files.length !== 1) return toast("Drop one file at a time.", "error");
+  const file = files[0];
+  if (file.size > MAX_DROP) return toast(`${file.name} is too large to drop here. Use Open… instead.`, "error");
+  let content;
+  try {
+    content = new Blob([await file.arrayBuffer()]);     // read before anything is discarded
+  } catch (error) {
+    return toast("Could not read what was dropped. Drop a file, not a folder.", "error");
+  }
+  commitEdits();
+  await queue;
+  const replaces = /\.(sme|inp|sav|out)$/i.test(file.name);
+  if (replaces && !(await mayDiscard())) return;
+  if (replaces) resetView();
+  else if (/\.lin$/i.test(file.name)) ui.linePage = 0;
+  send("drop?name=" + encodeURIComponent(file.name), content);
+}
+
+function wireDrop() {
+  const zone = $("#drop-zone");
+  let leaving = null;
+  const put = () => { clearTimeout(leaving); zone.hidden = true; };
+  const over = (event) => {
+    if (!carriesFiles(event)) return;             // dragged text stays as it was
+    // Always, also when the file is not wanted now: otherwise the browser opens
+    // it in place of this page.
+    event.preventDefault();
+    const asking = $("#dialog").open;
+    event.dataTransfer.dropEffect = S && !asking && !jobRunning() ? "copy" : "none";
+    if (!S || asking) return put();
+    zone.firstElementChild.textContent = jobRunning() ? "Wait for the run to finish, or press Stop" : "Drop to open";
+    zone.hidden = false;
+    // These events repeat while the file is held over the window; once they
+    // stop, it has left.
+    clearTimeout(leaving);
+    leaving = setTimeout(put, 700);
+  };
+  window.addEventListener("dragenter", over);
+  window.addEventListener("dragover", over);
+  window.addEventListener("drop", (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    put();
+    if (S && !$("#dialog").open && !jobRunning()) openDropped([...event.dataTransfer.files]);
+  });
+}
+
 /* Entry points used by the Mac app's menu bar. */
 window.guiCommand = (name) => {
   if (!S || !commands[name]) return false;      // the Mac app then does without
@@ -2411,10 +2472,10 @@ function wire() {
       }
       sendFrom(input, "params", { values: { [name]: value } }, () => writeParam(input));
     });
-    if (input.type === "number") input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
+    if (input.type === "number") input.addEventListener("keydown", (e) => isEnter(e) && input.blur());
     if (input.tagName === "TEXTAREA") {
       input.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter") return;
+        if (!isEnter(e)) return;
         e.preventDefault();            // Enter finishes the entry; it adds no line
         input.blur();
       });
@@ -2573,7 +2634,7 @@ function wire() {
       sendFrom(input, "linelist/edit", { id: ui.line.id, column: input.dataset.line, value: input.value },
         () => ui.line && writeLineInput(input));
     });
-    input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
+    input.addEventListener("keydown", (e) => isEnter(e) && input.blur());
   }
   $("#line-reset").addEventListener("click", async () => {
     await send("linelist/reset", { id: ui.line.id });
@@ -2627,6 +2688,7 @@ function wire() {
   }
   new ResizeObserver(resizePlot).observe($(".plot-area"));
   wireCrosshair();
+  wireDrop();
 }
 
 /* At most one redraw per frame, following the size while it changes.

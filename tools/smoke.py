@@ -6,6 +6,8 @@ opened twice, and quits when asked.
     tools/smoke.py ~/.local/bin/pysme-gui             start it with this command
     tools/smoke.py --attach                           use the one already started
                                                       (by a Windows shortcut)
+    tools/smoke.py --opened FILE.sme                  the one that was started by
+                                                      opening this file has it open
 
 Uses the standard library only, so any Python can run it.
 """
@@ -139,7 +141,8 @@ def exercise(api, record):
     check(job["state"] == "done", f"the fit example is fitted ({job.get('error') or job['state']})")
 
 
-def attach():
+def started_elsewhere():
+    """The interface that something else has started, and its running.json."""
     record = os.path.join(app_home(), "running.json")
     deadline = time.time() + 180
     while not os.path.exists(record):
@@ -147,14 +150,31 @@ def attach():
         time.sleep(1)
     time.sleep(1)
     with open(record, encoding="utf-8") as handle:
-        api = Client(json.load(handle)["url"])
-    exercise(api, record)
+        return Client(json.load(handle)["url"]), record
+
+
+def quit_and_wait(api, record):
     check(api("quit", {})["quitting"], "it accepts being quit")
     deadline = time.time() + 60
     while os.path.exists(record):
         not_overdue(deadline, "and ends, leaving no record behind")
         time.sleep(1)
     check(True, "and ends, leaving no record behind")
+
+
+def opened(path):
+    api, record = started_elsewhere()
+    state = api("state")
+    now = state.get("path")
+    same = bool(now) and os.path.normcase(os.path.realpath(now)) == os.path.normcase(os.path.realpath(path))
+    check(same, f"the file that was opened is loaded ({now or state.get('notes')})")
+    quit_and_wait(api, record)
+
+
+def attach():
+    api, record = started_elsewhere()
+    exercise(api, record)
+    quit_and_wait(api, record)
     log = os.path.join(app_home(), "pysme-gui.log")
     if os.path.exists(log):
         with open(log, encoding="utf-8", errors="replace") as handle:
@@ -164,6 +184,8 @@ def attach():
 def main():
     if sys.argv[1:] == ["--attach"]:
         return attach()
+    if sys.argv[1:2] == ["--opened"]:
+        return opened(sys.argv[2])
     command = [os.path.expanduser(sys.argv[1]), *sys.argv[2:]]
     first_output, second_output = [], []
     first = start(command, first_output)

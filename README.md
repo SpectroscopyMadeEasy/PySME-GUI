@@ -142,8 +142,18 @@ are not supported because PySME publishes no binary packages for them.
   matches the system, or stays light or dark. The choice is remembered, and
   exported PNG figures are always light.
 - **Files:** *Save* writes a normal PySME `.sme` file that scripts can load.
-  IDL `.inp` / `.sav` files can be opened. Double-clicking an `.sme` file opens
-  it in the app.
+  IDL `.inp` / `.sav` files can be opened.
+- **Drag and drop:** drop a file onto the window to open it, as *Open* would.
+  The window is given what the file holds but not where it is, so *Save* then
+  asks where to save; use *Open* to save back to the same file.
+- **Double click:** double-clicking an `.sme` file opens it in PySME. On Linux
+  and Windows PySME sets this up for your account when it starts, so start it
+  once after installing or updating. If you already open `.sme` files with
+  another program, that stays so; pick PySME with *Open with* or in the system
+  settings. Each file opened this way gets a PySME of its own, so that unsaved
+  work is never replaced. If the interface reached you as an update, uninstall
+  with the script from a current download: an older one leaves this setting
+  behind.
 
 Things worth knowing when reading results:
 
