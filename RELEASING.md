@@ -11,9 +11,13 @@
 A release candidate (`rc1`) is added only when a last round is wanted before a
 release. Versions are written as in Python (PEP 440): a < b < rc < release.
 
-One exception to the freeze, decided by the maintainer: `0.3.0b2` also adds the
+Exceptions to the freeze, decided by the maintainer: `0.3.0b2` also adds the
 built-in fit example and improvements to the abundance view (*Show Sun*, [X/H],
-which abundances the star has, unselecting an element). The rule stays as it is.
+which abundances the star has, unselecting an element), and `0.3.0b3` adds
+opening a file by dropping it on the window. That `0.3.0b3` also lets a double
+click open `.sme` files on Windows and Linux (the Mac app did already) was not
+counted as a new feature, the program being at an early stage. The rule stays as
+it is.
 
 After a release, fixes become `0.3.1`; new features start again at `0.4.0a1`.
 `1.0.0` waits until the program has been stable for a long time.
