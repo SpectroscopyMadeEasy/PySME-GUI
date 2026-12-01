@@ -50,6 +50,17 @@ def test_api_needs_token_and_loopback_host(server):
     assert release == {"version": __version__, "stage": envmanager.stage(__version__)}
 
 
+def test_every_enter_in_the_page_leaves_input_methods_alone():
+    """The Enter that takes Chinese or Japanese text must not also act: the
+    page asks about Enter in one place, which looks at both marks of it."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "pysme_gui", "static", "app.js"), encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    asked = [line for line in lines if re.search(r"""\.key\s*[!=]==?\s*["']Enter["']""", line)]
+    assert len(asked) == 1 and asked[0].startswith("const isEnter = "), asked
+    assert "!event.isComposing" in asked[0] and "event.keyCode !== 229" in asked[0]
+
+
 def test_static_files_cannot_escape(server):
     _, base = server
     assert request(base, "/")[0] == 200

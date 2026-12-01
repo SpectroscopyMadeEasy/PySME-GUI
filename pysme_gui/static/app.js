@@ -5,6 +5,11 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+/* An Enter that asks for something. The one that ends what an input method is
+   composing (Chinese, Japanese) only takes the text. Both marks are needed:
+   where the composition ends just before the key, only keyCode 229 is left. */
+const isEnter = (event) => event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
+
 /* Build DOM nodes. All data goes in through textContent, never innerHTML. */
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -403,7 +408,7 @@ function rangeRows(container, ranges, onCommit) {
     const field = (value, placeholder, label) => h("input", {
       type: "number", step: "any", value, placeholder, "aria-label": label,
       oninput: () => { edited = true; },
-      onkeydown: (event) => { if (event.key === "Enter") event.target.blur(); },
+      onkeydown: (event) => { if (isEnter(event)) event.target.blur(); },
     });
     const drop = () => { edited = false; row.remove(); onCommit(read()); };
     const row = h("div", { class: "ranges" },
@@ -436,7 +441,7 @@ function synthSetupControls() {
       // Without a range there is nothing to store the step with yet.
       if (synthRanges.length) sendFrom(step, "synthsetup", { ranges: synthRanges, step: step.value }, () => writeStep(false));
     },
-    onkeydown: (event) => { if (event.key === "Enter") step.blur(); },
+    onkeydown: (event) => { if (isEnter(event)) step.blur(); },
   });
   stepFromServer = undefined;
   return [h("div", { id: "synth-ranges" }), h("div", { class: "grid", style: "margin-top:8px" },
@@ -1815,7 +1820,7 @@ function browseDialog({ mode, title, extensions, name }) {
       localStorageSet("pysme-dir", directory);
       $("#dialog").close();
     };
-    filename.addEventListener("keydown", (e) => e.key === "Enter" && confirm());
+    filename.addEventListener("keydown", (e) => isEnter(e) && confirm());
     async function list(target) {
       let data;
       try {
@@ -2017,7 +2022,7 @@ function advancedSettings(info) {
   const button = h("button", {
     onclick: (e) => { e.target.textContent = "Checking…"; e.target.disabled = true; save(python.value); },
   }, "Check and save");
-  python.addEventListener("keydown", (e) => { if (e.key === "Enter") button.click(); });
+  python.addEventListener("keydown", (e) => { if (isEnter(e)) button.click(); });
 
   const section = h("details", { class: "advanced", ontoggle: () => { ui.advancedOpen = section.open; } },
     h("summary", {}, "Advanced"),
@@ -2411,10 +2416,10 @@ function wire() {
       }
       sendFrom(input, "params", { values: { [name]: value } }, () => writeParam(input));
     });
-    if (input.type === "number") input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
+    if (input.type === "number") input.addEventListener("keydown", (e) => isEnter(e) && input.blur());
     if (input.tagName === "TEXTAREA") {
       input.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter") return;
+        if (!isEnter(e)) return;
         e.preventDefault();            // Enter finishes the entry; it adds no line
         input.blur();
       });
@@ -2573,7 +2578,7 @@ function wire() {
       sendFrom(input, "linelist/edit", { id: ui.line.id, column: input.dataset.line, value: input.value },
         () => ui.line && writeLineInput(input));
     });
-    input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
+    input.addEventListener("keydown", (e) => isEnter(e) && input.blur());
   }
   $("#line-reset").addEventListener("click", async () => {
     await send("linelist/reset", { id: ui.line.id });
