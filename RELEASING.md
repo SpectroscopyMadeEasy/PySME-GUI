@@ -95,7 +95,8 @@ place is added). The Windows version has so far run only on GitHub's machines.
 | release + beta + alpha (shown only to those already in it) | everything |
 
 Every new installation receives releases only, whatever stage is installed.
-**Beta testers have to choose release + beta** in *Updates & settings*; tell them
+**Beta testers have to choose release + beta** in *Updates & settings →
+Advanced*; tell them
 so in the invitation. A choice once made is kept by later installations, so a
 beta tester who moves to `0.3.0` still gets `0.4.0b1`, but not `0.4.0a1`.
 Choosing a stricter channel never downgrades. Internal testers can set

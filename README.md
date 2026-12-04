@@ -176,7 +176,8 @@ when an installation or update has finished and you have not looked yet, and
 while a change waits for a restart.
 
 **Interface.** *Update interface* installs the newest release tag in your update
-channel (release only, which is the default, or release + beta) and checks that it starts with
+channel (chosen under *Advanced*: release only, which is the default, or release +
+beta) and checks that it starts with
 your current PySME; your PySME version is not changed. If the new interface does not support that version, it says so and
 changes nothing. *Go back to …* undoes it; the button is shown only when the
 interface used before is an older one.

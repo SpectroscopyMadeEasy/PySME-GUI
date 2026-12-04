@@ -425,6 +425,11 @@ details.advanced { margin-top: 14px; border: 1px solid var(--border); border-rad
 /* no space under the title while folded, or it sits high in its frame */
 details.advanced > summary { cursor: pointer; color: var(--muted); margin-bottom: 0; }
 details.advanced[open] > summary { margin-bottom: 4px; }
+details.advanced h4 { font-size: 13px; margin: 10px 0 4px; }
+.settings-body hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 0; }
+.row.page-actions { margin-top: 0; }
+.row.page-actions .hint { margin: 0; }
+.row.page-actions .end { margin-left: auto; }
 .command { display: flex; gap: 10px; align-items: center; margin: 4px 0; }
 /* Long paths wrap: a scrollbar would cover the text below, and hide the end. */
 .command code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px ui-monospace, Menlo, Consolas, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }

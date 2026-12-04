@@ -1867,7 +1867,15 @@ function localStorageSet(key, value) {
 let settingsTimer = null;
 let settingsScroll = 0;
 
-const shortSmelib = (text) => /ref: (v[\w.]+)/.exec(text || "")?.[1] || text;
+/* The tag it was built from, or the number and the commit it names instead:
+   "SME Library version: 6.13, June 2025, darwin [SMElib ref: 24558b4]". */
+function shortSmelib(text) {
+  const ref = /ref: ([\w.-]+)\]/.exec(text || "")?.[1];
+  if (ref?.startsWith("v")) return ref;
+  const number = /version: (\d[\w.-]*)/.exec(text || "")?.[1];
+  if (!number) return text;
+  return ref ? `${number} (${ref})` : number;
+}
 
 async function showSettings(info) {
   info = info || (await request("settings"));
@@ -1898,17 +1906,24 @@ async function showSettings(info) {
       NATIVE ? h("button", { class: "secondary", onclick: restartApp }, "Restart now") : h("span", {}, "Quit PySME (⋯ → Quit PySME) and start it again.")));
   }
 
+  /* What concerns both the interface and PySME stands above their sections. */
+  body.append(
+    h("div", { class: "row page-actions" },
+      h("button", { disabled: busy, onclick: (e) => { e.target.textContent = "Checking…"; run("update/check", {}); } }, "Check for updates"),
+      latest ? h("span", { class: "hint" }, `Last checked ${latest.checked}`) : "",
+      h("button", { class: "end", onclick: () => showReport() }, "Report a problem…")),
+    latest && latest.errors.length ? h("p", { class: "hint" }, "Could not check: " + latest.errors.join("; ")) : "");
+
   /* the interface */
   const newGui = latest && latest.gui_newer;
-  const gui = h("div", { class: "row" },
-    h("button", { disabled: busy, onclick: (e) => { e.target.textContent = "Checking…"; run("update/check", {}); } }, "Check for updates"));
+  const gui = h("div", { class: "row" });
   if (info.managed) {
     gui.append(h("button", { class: "primary", disabled: busy || !newGui || Boolean(latest.gui_blocked), onclick: () => run("update/gui", {}) }, "Update interface"));
     if (info.previous_gui) {
       gui.append(h("button", { disabled: busy, onclick: () => run("update/rollback", {}) }, `Go back to ${info.previous_gui}`));
     }
   }
-  gui.append(h("button", { onclick: () => showReport() }, "Report a problem…"));
+  const early = { beta: "beta", alpha: "alpha and beta" }[info.channel];
   body.append(
     h("h3", {}, "Interface"),
     h("p", {}, `PySME-GUI ${info.gui}`,
@@ -1916,12 +1931,11 @@ async function showSettings(info) {
         : info.gui_selected !== info.gui ? h("b", {}, `  → ${info.gui_selected} after restart`)
           : latest && latest.gui ? "  (up to date)" : ""),
     newGui && latest.gui === info.left_gui ? h("p", { class: "hint" }, `You went back from ${info.left_gui}.`) : "",
-    gui,
-    channelRow(info, busy, run),
+    gui.childElementCount ? gui : "",
+    /* The choice is folded away below, so say when it is not the default. */
+    early ? h("p", { class: "hint" }, `You also receive ${early} versions (see Advanced).`) : "",
     latest && latest.gui_note ? h("p", { class: "hint" }, latest.gui_note) : "",
-    newGui && latest.gui_blocked ? h("p", { style: "color:var(--err)" }, latest.gui_blocked) : "",
-    latest && latest.errors.length ? h("p", { class: "hint" }, "Could not check: " + latest.errors.join("; ")) : "",
-    latest ? h("p", { class: "hint" }, `Last checked ${latest.checked}. Source: ${info.source}`) : "");
+    newGui && latest.gui_blocked ? h("p", { style: "color:var(--err)" }, latest.gui_blocked) : "");
 
   /* PySME */
   body.append(h("h3", {}, "PySME"));
@@ -1936,7 +1950,8 @@ async function showSettings(info) {
   }
 
   body.append(
-    advancedSettings(info),
+    h("hr", {}),
+    advancedSettings(info, busy, run),
     h("h3", {}, "Details"),
     h("div", { class: "kv" },
       h("span", {}, "Running"), h("span", {}, `PySME ${info.pysme}, SMElib ${shortSmelib(info.smelib)}`),
@@ -1984,14 +1999,15 @@ function appPython(info) {
   const selected = info.managed && info.environments.find((e) => e.selected);
   if (!selected) return "";
   return h("div", {},
-    h("h3", {}, "Use the app's PySME in your own scripts"),
+    h("h4", {}, "Use the app's PySME in your own scripts"),
     h("p", {}, "Run a script with this Python to get the same PySME and SMElib as the interface."),
     copyable(selected.python),
     h("p", { class: "hint" }, "Put the path in quotes in a terminal: it contains spaces. It changes when you switch the PySME version. This Python belongs to the app, so do not install or update packages in it."));
 }
 
-/* For the few who need either: folded away, and open when an own PySME is in use. */
-function advancedSettings(info) {
+/* For the few who need them, by what they concern: folded away, and open when an
+   own PySME is in use. */
+function advancedSettings(info, busy, run) {
   const command = 'python -c "import sys; print(sys.executable)"';
   const python = h("input", { type: "text", value: ui.ownDraft ?? info.custom_python ?? "", placeholder: "empty: the app's own PySME", "aria-label": "Path of your Python", style: "flex:1" });
   python.spellcheck = false;
@@ -2027,8 +2043,12 @@ function advancedSettings(info) {
 
   const section = h("details", { class: "advanced", ontoggle: () => { ui.advancedOpen = section.open; } },
     h("summary", {}, "Advanced"),
+    h("h3", {}, "Interface"),
+    channelRow(info, busy, run),
+    h("p", { class: "hint" }, `Source: ${info.source}`),
+    h("h3", {}, "PySME"),
     appPython(info),
-    h("h3", {}, "Use a PySME you installed yourself"),
+    h("h4", {}, "Use a PySME you installed yourself"),
     h("p", {}, h("b", {}, "Usually leave this empty."), " The app has its own PySME, managed above. Fill this in only to run the interface with an installation of yours, for example a development build or one you compiled."),
     h("p", { class: "hint" }, "To find the path: in a terminal, activate the environment in which you use PySME, then run"),
     copyable(command),

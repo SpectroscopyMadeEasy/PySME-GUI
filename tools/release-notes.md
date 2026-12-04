@@ -35,7 +35,7 @@ You do not need the *Source code* files that GitHub adds.
 ### Test versions and updates
 
 A new installation is offered only final releases as updates. To receive later
-test versions, choose *Updates & settings → Receive → release + beta*.
+test versions, choose *Updates & settings → Advanced → Receive → release + beta*.
 
 ### Reporting a problem
 
