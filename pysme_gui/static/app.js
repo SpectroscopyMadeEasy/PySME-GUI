@@ -226,7 +226,7 @@ function renderTop() {
   $("#btn-quit").hidden = !S.can_quit;          // the Mac app has its own menu
   const badge = $("#stage-badge");
   badge.hidden = S.release.stage === "stable";
-  badge.textContent = S.release.stage;           // "alpha" or "beta"
+  badge.textContent = `GUI ${S.release.stage}`;  // "GUI alpha" or "GUI beta"
   /* The dot: something newer, a result not looked at yet, or a restart to come. */
   const { latest, task, restart } = S.update;
   const unseen = (task.state === "done" || task.state === "failed") && !task.seen;
@@ -2117,12 +2117,12 @@ async function restartApp() {
 
 /* What the label beside the name means. */
 function showStage() {
-  const { stage, version } = S.release;
+  const { stage, version, pysme } = S.release;
   const what = stage === "alpha"
     ? `an alpha version, for internal testing: things may change or not work.`
     : `a beta version, still being tested.`;
   const dialog = openDialog(`${stage[0].toUpperCase()}${stage.slice(1)} version`,
-    [h("p", {}, `This interface (${version}) is ${what}`),
+    [h("p", {}, `This interface (${version}) is ${what} It is running PySME ${pysme}.`),
       h("p", {}, "Check results against your own PySME scripts before you rely on them, and report what goes wrong.")],
     [h("button", { type: "button", onclick: () => showReport() }, "Report a problem…"),
       h("button", { type: "button", class: "primary", onclick: () => dialog.close() }, "Close")]);

@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.request
 
+import pysme
 import pytest
 
 from pysme_gui import __version__
@@ -47,7 +48,8 @@ def test_api_needs_token_and_loopback_host(server):
     assert status == 200 and json.loads(body)["job"]["state"] == "idle"
     # The label beside the name follows the version of the interface.
     release = json.loads(body)["release"]
-    assert release == {"version": __version__, "stage": envmanager.stage(__version__)}
+    assert release == {"version": __version__, "stage": envmanager.stage(__version__),
+                       "pysme": pysme.__version__}
 
 
 def test_every_enter_in_the_page_leaves_input_methods_alone():

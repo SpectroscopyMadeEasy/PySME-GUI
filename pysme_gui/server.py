@@ -531,7 +531,8 @@ class App:
         state["log_seq"] = self.log.seq
         state["update"] = {"task": self.updater.state, "latest": self.updater.latest,
                            "restart": self.updater.restart_needed()}
-        state["release"] = {"version": __version__, "stage": envmanager.stage(__version__)}
+        state["release"] = {"version": __version__, "stage": envmanager.stage(__version__),
+                            "pysme": pysme_version()}
         state["can_quit"] = self.on_quit is not None
         return state
 
