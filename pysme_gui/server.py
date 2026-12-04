@@ -26,7 +26,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import ISSUE_REPO, __version__, associate, envmanager, instance, localpeer, report
+from . import ISSUE_REPO, __version__, associate, datadir, envmanager, instance, localpeer, report
 from .envmanager import is_within
 from .jobs import JobManager, LogBuffer
 from .session import Session, UserError, available_options
@@ -248,6 +248,7 @@ class Updater:
             # The newer release the user has gone back from.
             "left_gui": max(left, key=envmanager.version_key) if left else None,
             "environments": environments,
+            "model_data": datadir.describe(),
             "supported": envmanager.supported_text(constants),
             "minimum": constants["minimum"],
             "restart": self.restart_needed(),
@@ -498,6 +499,10 @@ class App:
         self.on_quit = None             # set where the page may end the program
         self._options = None
         self.report_path = None
+        problem = datadir.describe()["problem"]
+        if problem:                     # said at once, not when a run fails
+            self.session.notes = [problem]
+            self.log.add(problem)
 
     def report_preview(self, body):
         smelib = smelib_version()
@@ -626,6 +631,19 @@ class App:
             return self.updater.info()
         if route == "settings/theme":
             set_theme(body.get("theme"))
+            return {}
+        if route == "settings/data":
+            with self.lock:                 # no run may start under the change
+                if self.jobs.running:
+                    raise UserError("Wait for the current run to finish, or press Stop.")
+                datadir.choose(body.get("folder"))
+                self._options = None        # other folders, other grids
+            return self.updater.info()
+        if route == "settings/data/open":
+            folder = datadir.describe()["folder"]
+            if not folder or not os.path.isdir(os.path.expanduser(folder)):
+                raise UserError("There is no such folder to open.")
+            report.open_folder(os.path.expanduser(folder))
             return {}
         if route == "settings/python":
             checked = set_custom_python(body.get("python"), bool(body.get("accept_unsupported")))

@@ -1772,7 +1772,7 @@ function showMessage(title, text) {
 function confirmDialog(title, text, yes) {
   return new Promise((resolve) => {
     let answer = false;
-    openDialog(title, h("p", {}, text), [
+    openDialog(title, [text].flat().map((part) => h("p", {}, part)), [
       h("button", { onclick: () => $("#dialog").close() }, "Cancel"),
       h("button", { class: "secondary", onclick: () => { answer = true; $("#dialog").close(); } }, yes),
     ], () => resolve(answer));
@@ -1797,7 +1797,8 @@ const joinPath = (folder, name) =>
 
 /* Native panel inside the Mac app, a small built-in browser otherwise. */
 function pickFile({ mode, title, extensions = [], name = "" }) {
-  if (NATIVE) {
+  // A folder is chosen in the page: installed Mac apps have no panel for it.
+  if (NATIVE && mode !== "folder") {
     return new Promise((resolve) => {
       const id = ++nativeId;
       nativeWaiting.set(id, resolve);
@@ -1813,11 +1814,13 @@ function browseDialog({ mode, title, extensions, name }) {
     let directory = localStorageGet("pysme-dir") || "~";
     const where = h("input", { type: "text", "aria-label": "Folder", style: "width:100%", onchange: () => list(where.value) });
     const files = h("ul", { class: "files" });
-    const filename = h("input", { type: "text", value: name, placeholder: mode === "save" ? "file name" : "or type a full path", "aria-label": "File name" });
+    const folders = mode === "folder";
+    const placeholder = folders ? "new folder inside it, or empty" : mode === "save" ? "file name" : "or type a full path";
+    const filename = h("input", { type: "text", value: name, placeholder, "aria-label": folders ? "New folder" : "File name" });
     const confirm = () => {
       const value = filename.value.trim();
-      if (!value) return;
-      result = isAbsolutePath(value) ? value : joinPath(directory, value);
+      if (!value && !folders) return;
+      result = !value ? directory : isAbsolutePath(value) ? value : joinPath(directory, value);
       localStorageSet("pysme-dir", directory);
       $("#dialog").close();
     };
@@ -1832,7 +1835,8 @@ function browseDialog({ mode, title, extensions, name }) {
       }
       directory = data.dir;
       where.value = data.dir;
-      const wanted = (entry) => entry.dir || !extensions.length || extensions.some((x) => entry.name.toLowerCase().endsWith("." + x));
+      const wanted = (entry) => entry.dir
+        || (!folders && (!extensions.length || extensions.some((x) => entry.name.toLowerCase().endsWith("." + x))));
       files.replaceChildren(
         h("li", {}, h("button", { onclick: () => list(data.parent) }, "📁 ..")),
         ...(data.drives || []).map((drive) => h("li", {}, h("button", { onclick: () => list(drive) }, `💽 ${drive}`))),
@@ -1849,7 +1853,7 @@ function browseDialog({ mode, title, extensions, name }) {
     openDialog(title, h("div", {}, where, files), [
       filename,
       h("button", { onclick: () => $("#dialog").close() }, "Cancel"),
-      h("button", { class: "secondary", onclick: confirm }, mode === "save" ? "Save" : "Open"),
+      h("button", { class: "secondary", onclick: confirm }, folders ? "Choose this folder" : mode === "save" ? "Save" : "Open"),
     ], () => resolve(result));
     list(directory);
   });
@@ -1938,7 +1942,8 @@ async function showSettings(info) {
     newGui && latest.gui_blocked ? h("p", { style: "color:var(--err)" }, latest.gui_blocked) : "");
 
   /* PySME */
-  body.append(h("h3", {}, "PySME"));
+  const data = info.model_data;
+  body.append(h("h3", {}, "PySME"), data.problem ? h("p", { style: "color:var(--err)" }, data.problem) : "");
   if (info.managed) {
     body.append(h("ul", { class: "versions" }, info.environments.map((env) => versionRow(env, info, busy, run))));
     body.append(installRow(info, busy, run));
@@ -1957,7 +1962,8 @@ async function showSettings(info) {
       h("span", {}, "Running"), h("span", {}, `PySME ${info.pysme}, SMElib ${shortSmelib(info.smelib)}`),
       h("span", {}, "Python"), h("span", {}, `${info.python_version} — ${info.python}`),
       h("span", {}, "App data"), h("span", {}, info.home),
-      h("span", {}, "Model data"), h("span", {}, "~/.sme (shared by all PySME versions)")));
+      h("span", {}, "Model data"), h("span", {}, data.folder ? `${data.folder} (shared by all PySME versions)`
+        : `atmospheres: ${data.atmospheres}; NLTE grids: ${data.nlte_grids}`)));
 
   if ((task.state === "done" || task.state === "failed") && !task.seen) {
     request("update/seen", { id: task.id }).then(refresh).catch(() => {});
@@ -1993,6 +1999,51 @@ function channelRow(info, busy, run) {
 const copyable = (text) => h("div", { class: "command" },
   h("code", { class: "selectable" }, text),
   h("button", { class: "link", onclick: () => copyText(text) }, "Copy"));
+
+/* Where PySME keeps model atmospheres and NLTE grids: its own setting. */
+function modelData(info, busy) {
+  const data = info.model_data;
+  const change = async (folder) => {
+    try {
+      const result = await request("settings/data", { folder });
+      await loadOptions();
+      await refresh();
+      renderForms(true);
+      renderDrawer();
+      await showSettings(result);
+      toast(folder ? "Model data is now kept in the folder you chose." : "Model data is kept in ~/.sme again.");
+    } catch (error) {
+      toast(error.message, "error");
+      await showSettings();
+    }
+  };
+  const choose = async () => {
+    const folder = await pickFile({ mode: "folder", title: "Choose a folder for model data" });
+    if (folder && await confirmDialog("Keep model data there?", [
+      ["PySME will keep “atmospheres” and “nlte_grids” in:", h("br"), h("span", { class: "selectable" }, folder)],
+      `This changes ${data.config} (the old file is saved as config.json.bak). PySME in your own Python scripts will use the new folder too.`,
+      "Nothing is moved. To keep what you have downloaded, move both folders there before the next run. Otherwise PySME downloads again what it needs.",
+    ], "Use this folder")) await change(folder);
+    else await showSettings();
+  };
+  const buttons = h("div", { class: "row" }, h("button", { disabled: busy, onclick: choose }, "Change…"));
+  if (data.folder) {
+    buttons.append(h("button", { onclick: () => request("settings/data/open", {}).catch((error) => toast(error.message, "error")) }, "Open folder"));
+  }
+  if (!data.default) buttons.append(h("button", { disabled: busy, onclick: () => change(null) }, "Use ~/.sme again"));
+  return h("div", {},
+    h("h4", {}, "Model data folder"),
+    data.folder ? h("div", { class: "command" }, h("code", { class: "selectable" }, data.folder))
+      : h("div", { class: "kv" },
+        h("span", {}, "Atmospheres"), h("span", { class: "selectable" }, data.atmospheres),
+        h("span", {}, "NLTE grids"), h("span", { class: "selectable" }, data.nlte_grids)),
+    data.problem ? h("p", { style: "color:var(--err)" }, data.problem) : "",
+    h("p", { class: "hint" }, "Where PySME keeps model atmospheres and NLTE grids.", h("br"),
+      "Changing it here also changes PySME's configuration file:", h("br"),
+      h("span", { class: "selectable" }, data.config), h("br"),
+      "Any PySME you run on this computer reads this file, including from your own Python scripts."),
+    buttons);
+}
 
 /* The other direction: the app's own PySME, used outside the app. */
 function appPython(info) {
@@ -2047,6 +2098,7 @@ function advancedSettings(info, busy, run) {
     channelRow(info, busy, run),
     h("p", { class: "hint" }, `Source: ${info.source}`),
     h("h3", {}, "PySME"),
+    modelData(info, busy),
     appPython(info),
     h("h4", {}, "Use a PySME you installed yourself"),
     h("p", {}, h("b", {}, "Usually leave this empty."), " The app has its own PySME, managed above. Fill this in only to run the interface with an installation of yours, for example a development build or one you compiled."),
@@ -2831,18 +2883,9 @@ function wireCrosshair() {
   area.addEventListener("wheel", hideReadout, { passive: true });
 }
 
-async function start() {
-  // The server already wrote the stored choice into the page.
-  applyTheme(currentTheme(), false);
-  wire();
-  await refresh();
-  if (!S) return;               // the message has been shown
-  try {
-    options = await request("options");
-  } catch (error) {
-    toast(error.message, "error");
-    return;
-  }
+/* What PySME offers here; asked again when model data is kept elsewhere. */
+async function loadOptions() {
+  options = await request("options");
   for (const error of options.errors || []) toast(error, "error");
   $("#atmo-source").replaceChildren(...options.atmospheres.map((a) => h("option", { value: a }, a)));
   // The first entry is shown for abundances that are no pattern's.
@@ -2852,6 +2895,20 @@ async function start() {
   $("#solar-reference").value = S.solar_reference;
   delete $("#abund-pattern").dataset.inUse;
   renderAbundSource();
+}
+
+async function start() {
+  // The server already wrote the stored choice into the page.
+  applyTheme(currentTheme(), false);
+  wire();
+  await refresh();
+  if (!S) return;               // the message has been shown
+  try {
+    await loadOptions();
+  } catch (error) {
+    toast(error.message, "error");
+    return;
+  }
   const { elements } = await request("abund");
   $("#fit-element").replaceChildren(...elements.filter((e) => e.z > 2).map((e) => h("option", { value: e.el }, e.el)));
   $("#fit-element").value = "Mg";

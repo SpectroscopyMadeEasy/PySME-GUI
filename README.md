@@ -182,6 +182,16 @@ your current PySME; your PySME version is not changed. If the new interface does
 changes nothing. *Go back to …* undoes it; the button is shown only when the
 interface used before is an older one.
 
+**Model data.** PySME keeps model atmospheres and NLTE grids in `~/.sme` unless
+told otherwise. *Updates & settings → Advanced → Model data folder* keeps them in
+another folder, as `atmospheres` and `nlte_grids` inside it. Changing it also
+changes PySME's configuration file, `~/.sme/config.json` (the earlier file is
+kept as `config.json.bak`). Any PySME you run on the computer reads that file,
+including from your own Python scripts. Nothing is moved: to keep what was downloaded,
+move both folders there whole, since PySME's download records are spread over
+both. The hydrogen line profiles stay in `~/.sme`. Paths set one by one in
+`config.json` are shown as they are.
+
 **PySME.** Several versions can be installed side by side. *Install* adds one
 from PyPI (on Windows, from PySME's releases on GitHub) without switching to it; *Use* switches (after a restart); *Remove*
 deletes one that is not in use. Only releases with a ready-made package for your
