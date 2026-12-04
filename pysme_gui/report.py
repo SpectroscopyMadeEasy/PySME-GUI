@@ -235,6 +235,13 @@ def issue_url(repo, subject, filename, smelib):
     return f"https://github.com/{repo}/issues/new?" + urlencode({"title": subject, "body": body})
 
 
+def open_folder(path):
+    """Show what is in a folder."""
+    program = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
+    subprocess.Popen([program, os.path.normpath(path)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def reveal(path):
     """Show the saved file in the system's file manager."""
     if sys.platform == "darwin":

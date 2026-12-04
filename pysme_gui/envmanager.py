@@ -629,7 +629,7 @@ def export_lock(env_id, path):
         f"# Recreate it with Python {PYTHON_VERSION}:\n"
         f"#     pip install --only-binary {PACKAGE} -r this-file.txt\n"
         "# Builds differ between systems, so results need not agree bit for bit.\n"
-        "# Model atmospheres and NLTE grids (~/.sme) are not covered by this list.\n"
+        "# Model atmospheres and NLTE grids are not covered by this list.\n"
     )
     _write_text(os.path.abspath(os.path.expanduser(path)), header + lock)
 

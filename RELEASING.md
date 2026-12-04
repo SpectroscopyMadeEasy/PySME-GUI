@@ -13,11 +13,11 @@ release. Versions are written as in Python (PEP 440): a < b < rc < release.
 
 Exceptions to the freeze, decided by the maintainer: `0.3.0b2` also adds the
 built-in fit example and improvements to the abundance view (*Show Sun*, [X/H],
-which abundances the star has, unselecting an element), and `0.3.0b3` adds
-opening a file by dropping it on the window. That `0.3.0b3` also lets a double
-click open `.sme` files on Windows and Linux (the Mac app did already) was not
-counted as a new feature, the program being at an early stage. The rule stays as
-it is.
+which abundances the star has, unselecting an element), `0.3.0b3` adds opening a
+file by dropping it on the window, and `0.3.0b4` regroups *Updates & settings*
+and adds choosing the model data folder. That `0.3.0b3` also lets a double click
+open `.sme` files on Windows and Linux (the Mac app did already) was not counted
+as a new feature, the program being at an early stage. The rule stays as it is.
 
 After a release, fixes become `0.3.1`; new features start again at `0.4.0a1`.
 `1.0.0` waits until the program has been stable for a long time.
@@ -95,7 +95,8 @@ place is added). The Windows version has so far run only on GitHub's machines.
 | release + beta + alpha (shown only to those already in it) | everything |
 
 Every new installation receives releases only, whatever stage is installed.
-**Beta testers have to choose release + beta** in *Updates & settings*; tell them
+**Beta testers have to choose release + beta** in *Updates & settings →
+Advanced*; tell them
 so in the invitation. A choice once made is kept by later installations, so a
 beta tester who moves to `0.3.0` still gets `0.4.0b1`, but not `0.4.0a1`.
 Choosing a stricter channel never downgrades. Internal testers can set
